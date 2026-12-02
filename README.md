@@ -6,16 +6,17 @@
 
 **Your PC games, on the couch.**
 
-A minimal, controller-first launcher that turns your Windows library into a console-style home screen, then gets out of the way the moment you hit Play.
+A minimal, controller-first launcher that turns your Windows library into a console-style home screen, then gets out of the way the moment you hit Play. On a Mac, it does the same for the Switch games you've turned into Mac apps with nxnative.
 
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?style=flat-square)
+![macOS](https://img.shields.io/badge/macOS-Apple%20silicon-000000?style=flat-square&logo=apple&logoColor=white)
 ![Tauri](https://img.shields.io/badge/Tauri-2-24C8DB?style=flat-square&logo=tauri&logoColor=white)
 ![Rust](https://img.shields.io/badge/Rust-core-000000?style=flat-square&logo=rust)
 ![Svelte](https://img.shields.io/badge/Svelte-5-FF3E00?style=flat-square&logo=svelte&logoColor=white)
 ![Installer](https://img.shields.io/badge/installer-~2.5%20MB-30d158?style=flat-square)
 ![License](https://img.shields.io/badge/license-MIT-8e8e93?style=flat-square)
 
-**[⬇ Download for Windows](https://github.com/tguillain/lounge/releases/latest)**
+**[⬇ Download for Windows or Mac](https://github.com/tguillain/lounge/releases/latest)**
 
 </div>
 
@@ -91,6 +92,16 @@ Steam's Big Picture mode is heavy. Store launchers are noisy. Lounge is neither:
 - Press the **PS button** on Home, or click the power icon, to switch the **sound output** (TV, speakers, headset, the controller's jack), put the PC to **sleep**, **restart** it, **shut it down** or quit Lounge.
 - Restarting, shutting down and quitting ask first. Switching the output plays a soft chime on the new one.
 
+### 🍎 Your Switch games on the Mac
+For the Switch games you dumped from your own console and turned into Mac apps with [nxnative](https://github.com/seedds/nxnative) (or NX2Apple), on an Apple silicon Mac:
+- Converted games in `~/Games/Switch` sit in your library with their name and icon, and play like any other: play time, stats, the Quick Menu.
+- Your dumps in `~/Games/Switch/Dumps` (one folder per game with its NSP, XCI, NSZ or XCZ files, a Switch 2 dump, or a NUP file) wait under **To convert**. **Convert** turns one into a Mac app with nxnative, its progress on the game's card; **Stop converting** is in the game's options. The first build of a game takes 30 to 60 minutes.
+- Games start **straight away**, without nxnative's settings window. Their own settings are on their page instead (**Settings**: console mode, language, full screen, rumble…), drawn from what each game offers and saved where nxnative keeps them, so they apply wherever you start the game from.
+- The **Quick Menu opens over a game in full screen**, and the game takes the controller back as soon as you close it.
+- **Settings → Switch** chooses the two folders, your console's `prod.keys` (Switch 2 dumps don't need them) and nxnative's folder (found on its own in `~/nxnative` or `~/NX2Apple`).
+- macOS's **Games** app also answers the PS button: turn that off in **System Settings → Game Controllers**, or both open.
+- On the Mac, Lounge is for these games for now: Steam and Epic libraries, friends, the sound output and the power options are Windows only.
+
 ### 🪶 Light on purpose
 - The main window is **destroyed** while you play, not just hidden. What's left is a tray icon and a tiny watcher.
 - Native Rust core on the system WebView2. No bundled Chromium, a ~2.5 MB installer.
@@ -124,11 +135,12 @@ Steam's Big Picture mode is heavy. Store launchers are noisy. Lounge is neither:
 |---|---|---|---|---|---|
 | Steam | ✅ | ✅ local cache, CDN fallback | ✅ | ✅ | ✅ |
 | Epic Games | ✅ | ✅ launcher catalog | ✅ counted by Lounge | ✅ | ✅ |
+| Switch, made with nxnative (Mac) | ✅ converted apps, and dumps to convert | ✅ the game's icon | ✅ counted by Lounge | ✅ | ✅ |
 | Rockstar Games | 🔜 | | | | |
 
 Lounge reads what your launchers already keep on disk: Steam library folders, app manifests, the artwork cache and your local play time, and the Epic Games Launcher's install records (old and new format) and catalog. No sign-in, no scraping.
 
-Epic doesn't keep play time on your PC, so Lounge counts it itself: every Epic session it sees adds up, from the first one on.
+Epic doesn't keep play time on your PC, so Lounge counts it itself: every Epic session it sees adds up, from the first one on. The same goes for Switch games on the Mac, whose apps Lounge reads from your games folder (their name, icon and title ID, in each app's `Info.plist`).
 
 ## Privacy
 
@@ -136,9 +148,12 @@ Epic doesn't keep play time on your PC, so Lounge counts it itself: every Epic s
 - A game's page asks the Steam store for its public description, genres and screenshots, without a key or your account, and keeps the answer on disk for a week.
 - Steam friends, the full achievement lists and the games you haven't installed are optional. They need a free Steam Web API key, which Lounge stores in **Windows Credential Manager**, never in a file or in this repo. Without it, achievements fall back to what Steam keeps on your PC.
 - PlayStation friends are optional too. You paste a sign-in token from Sony's own page once; Lounge swaps it for a sign-in that lasts about two months, keeps that in Windows Credential Manager, and only reads your friends list and their status. Sony doesn't offer a public API for this, so Lounge uses the one the PlayStation App uses, which Sony may change at any time.
-- Lounge only opens `steam://` and `com.epicgames.launcher://` launch links. Anything else is refused.
+- Lounge only opens `steam://` and `com.epicgames.launcher://` launch links, and on the Mac the Switch apps in your games folder. Anything else is refused.
+- Converting a Switch game happens entirely on your Mac: Lounge runs nxnative there, and your dumps and `prod.keys` never leave it.
 
 ## Install
+
+### Windows
 
 1. Download `Lounge_x.y.z_x64-setup.exe` from the [latest release](https://github.com/tguillain/lounge/releases/latest).
 2. Run it. It installs for your user account only, no admin rights needed.
@@ -148,9 +163,17 @@ From 0.1.3 on, Lounge keeps itself up to date: a green dot on the Settings icon 
 
 > The installer isn't code-signed, so Windows SmartScreen may warn about an unknown publisher. Choose **More info → Run anyway**.
 
+### Mac
+
+1. Download `Lounge_x.y.z_aarch64.dmg` from the [latest release](https://github.com/tguillain/lounge/releases/latest). It needs a Mac with Apple silicon.
+2. Open it and drag Lounge to **Applications**.
+3. Lounge isn't signed by Apple yet: the first time, right-click it in Applications and choose **Open**.
+
+It updates itself like on Windows. To convert games, install [nxnative](https://github.com/seedds/nxnative) and what its README asks for (Xcode, a few Homebrew tools and Python packages), and put your console's keys in `~/.switch/prod.keys`. Games you've already converted only need Lounge.
+
 ## Build from source
 
-**You'll need** Windows 10 or 11, [Node.js](https://nodejs.org/) 20+, the [Rust toolchain](https://rustup.rs/), and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) (the Microsoft C++ Build Tools and WebView2, which Windows 11 already has).
+**You'll need** Windows 10 or 11 or an Apple silicon Mac, [Node.js](https://nodejs.org/) 20+, the [Rust toolchain](https://rustup.rs/), and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) (on Windows the Microsoft C++ Build Tools and WebView2, which Windows 11 already has; on a Mac, Xcode or its command line tools).
 
 ```bash
 cd app
@@ -163,13 +186,15 @@ Run it in development, with hot reload:
 npm run tauri dev
 ```
 
-Build the release app and its installer, in `app/src-tauri/target/release/bundle/nsis/`:
+Build the release app and its installer (or the Mac app and its disk image), in `app/src-tauri/target/release/bundle/`:
 
 ```bash
 npm run tauri build
 ```
 
-Maintainers publish with `npm run release` instead. It builds the same installer, signs it with the update key (kept outside the repo, in `~/.tauri/lounge.key`), and writes the `latest.json` that installed copies read to find updates. Attach both files to the GitHub release.
+Releases are built by GitHub Actions: pushing a tag such as `v0.2.1` (matching the version in `tauri.conf.json`) builds Windows and the Mac, signs their updates with the key kept in the repository's secrets, and makes a draft release with the `latest.json` that installed copies read to find updates. Running the workflow by hand only checks that both builds work.
+
+To build one by hand, `npm run release` builds this computer's platform, signs it with the update key (kept outside the repo, in `~/.tauri/lounge.key`) and adds it to the release's `latest.json`.
 
 Run the tests:
 
@@ -191,11 +216,14 @@ app/
 │  └─ lib/                   Components, gamepad input, library logic
 └─ src-tauri/src/          Rust core
    ├─ steam.rs, epic.rs      Store detection (with a small VDF parser)
-   ├─ watcher.rs, session.rs Game sessions for Steam and Epic: start, focus, quit
-   ├─ playtime.rs            Play time Lounge counts itself, for Epic games
+   ├─ switch.rs              Switch games made with nxnative, and the dumps left to convert (Mac)
+   ├─ convert.rs             Runs nxnative's build of a dump and follows its progress
+   ├─ nx_settings.rs         A Switch game's own settings and the choices saved for it
+   ├─ watcher.rs, session.rs Game sessions: start, focus, quit
+   ├─ playtime.rs            Play time Lounge counts itself, for Epic and Switch games
    ├─ history.rs             Every session, dated, for the Stats tab
-   ├─ process.rs             Running games, even ones started as administrator
-   ├─ pad.rs, quick_menu.rs  DualSense over HID and the PS button overlay
+   ├─ process.rs             Running games, even ones started as administrator, on Windows and macOS
+   ├─ pad.rs, quick_menu.rs  DualSense over HID and the PS button overlay, over full-screen games on the Mac
    ├─ xbox.rs                Xbox controllers through XInput: Xbox button, Quick Menu, battery
    ├─ shortcut.rs            The Quick Menu keyboard shortcut, held only in game
    ├─ dualsense_output.rs    Rumble and light bar reports for the DualSense
@@ -231,6 +259,8 @@ app/
 - [x] Steam games you own but haven't installed, with an Install button
 - [x] The Xbox button, the Quick Menu and the battery with an Xbox controller
 - [ ] GOG, EA, Ubisoft and Battle.net libraries, and adding any game by hand
+- [x] Lounge on the Mac, with Switch games made with nxnative: convert, play, their settings
+- [ ] Steam and Epic libraries on the Mac
 
 ## License
 
