@@ -5,6 +5,7 @@ use serde::Serialize;
 pub enum Store {
     Steam,
     Epic,
+    Switch,
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -22,6 +23,7 @@ pub struct GameImages {
 pub enum DownloadKind {
     Install,
     Update,
+    Convert,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]

@@ -1,7 +1,7 @@
 import { lastPlayedLabel, sizeLabel, storeLabel, totalPlayTimeLabel } from "./format";
 import type { Game } from "./types";
 
-export type LibraryFilter = "all" | "steam" | "epic" | "not-installed" | "hidden";
+export type LibraryFilter = "all" | "steam" | "epic" | "switch" | "to-convert" | "not-installed" | "hidden";
 export type LibrarySort = "name" | "recent" | "playtime" | "size";
 export type FilterOption = { id: LibraryFilter; label: string };
 export type GridStep = "left" | "right" | "up" | "down";
@@ -27,8 +27,11 @@ export const filterGames = (games: Game[], filter: LibraryFilter): Game[] => {
     return games.filter((game) => game.hidden);
   }
   const visible = games.filter((game) => !game.hidden);
+  if (filter === "to-convert") {
+    return visible.filter((game) => !game.installed && game.store === "switch");
+  }
   if (filter === "not-installed") {
-    return visible.filter((game) => !game.installed);
+    return visible.filter((game) => !game.installed && game.store !== "switch");
   }
   const installed = visible.filter((game) => game.installed);
   return filter === "all" ? installed : installed.filter((game) => game.store === filter);
@@ -62,7 +65,8 @@ export const sortDetail = (game: Game, sort: LibrarySort, nowSeconds: number): s
 export const availableFilters = (games: Game[]): FilterOption[] => {
   const visible = games.filter((game) => !game.hidden);
   const installed = visible.filter((game) => game.installed);
-  const notInstalled = visible.length - installed.length;
+  const toConvert = visible.filter((game) => !game.installed && game.store === "switch").length;
+  const notInstalled = visible.length - installed.length - toConvert;
   const hiddenCount = games.length - visible.length;
   const options: FilterOption[] = [{ id: "all", label: "All" }];
   if (installed.some((game) => game.store === "steam")) {
@@ -70,6 +74,12 @@ export const availableFilters = (games: Game[]): FilterOption[] => {
   }
   if (installed.some((game) => game.store === "epic")) {
     options.push({ id: "epic", label: "Epic Games" });
+  }
+  if (installed.some((game) => game.store === "switch")) {
+    options.push({ id: "switch", label: "Switch" });
+  }
+  if (toConvert > 0) {
+    options.push({ id: "to-convert", label: `To convert (${toConvert})` });
   }
   if (notInstalled > 0) {
     options.push({ id: "not-installed", label: `Not installed (${notInstalled})` });

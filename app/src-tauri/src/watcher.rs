@@ -5,7 +5,7 @@ use tauri::{AppHandle, Emitter};
 
 use crate::process::Scanner;
 use crate::session::Session;
-use crate::{epic, history, playtime, quick_menu, session, shortcut, steam, window};
+use crate::{epic, history, playtime, quick_menu, session, shortcut, steam, switch, window};
 
 const POLL_INTERVAL: Duration = Duration::from_secs(2);
 pub const DOWNLOADS_EVENT: &str = "steam-downloads";
@@ -60,11 +60,12 @@ fn running_game(processes: &mut Scanner) -> Option<String> {
         return Some(format!("steam:{steam_app}"));
     }
     let installed = epic::installed();
-    if installed.is_empty() {
+    let switch_ready = switch::config().is_some();
+    if installed.is_empty() && !switch_ready {
         return None;
     }
     let executables: Vec<_> = processes.running().into_iter().map(|process| process.exe).collect();
-    epic::running_game(&installed, &executables)
+    epic::running_game(&installed, &executables).or_else(|| switch_ready.then(|| switch::running_game(&executables)).flatten())
 }
 
 fn remember(app: &AppHandle, ended: &Session) {
@@ -72,7 +73,7 @@ fn remember(app: &AppHandle, ended: &Session) {
     if let Some(path) = history::path(app) {
         let _ = history::record(&path, &ended.game_id, ended.started_at_ms, ended_at_ms);
     }
-    if ended.game_id.starts_with("epic:")
+    if (ended.game_id.starts_with("epic:") || ended.game_id.starts_with(switch::GAME_PREFIX))
         && let Some(path) = playtime::path(app)
     {
         let _ = playtime::record(&path, &ended.game_id, ended.started_at_ms, ended_at_ms);

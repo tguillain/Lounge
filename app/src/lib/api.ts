@@ -6,6 +6,7 @@ import type { PadAction } from "./input/gamepad-mapping";
 import { hueOf } from "./format";
 import { previewAchievements, previewLibrary, previewOwned, previewSessions } from "./preview-library";
 import type { Downloads } from "./downloads";
+import type { ConversionNews, SwitchPath, SwitchSetup } from "./types";
 import type { AchievementsResult, AudioOutput, AvailableUpdate, Battery, Friend, FriendsResult, Game, InstallWindowNews, OwnedResult, PlaySession, Preferences, SteamLibrary, Session, Toggle, Volume, GameDetails, Picture } from "./types";
 
 const runsInTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -501,4 +502,54 @@ export const pulseDualSense = (): void => {
   if (runsInTauri) {
     invoke("pulse_controller").catch(() => {});
   }
+};
+
+const noSwitch: SwitchSetup = { available: false, engineFound: false, keysFound: false, converting: null };
+
+export const getSwitchSetup = async (): Promise<SwitchSetup> => (runsInTauri ? invoke<SwitchSetup>("get_switch_setup") : noSwitch);
+
+export const setSwitchPath = async (which: SwitchPath, value: string | null): Promise<SwitchSetup> =>
+  invoke<SwitchSetup>("set_switch_path", { which, value });
+
+/** Asks for a folder (or prod.keys) with the system's own picker. Null when the
+ *  person cancels. */
+export const chooseSwitchPath = async (which: SwitchPath, current: string | undefined): Promise<string | null> => {
+  if (!runsInTauri) {
+    return null;
+  }
+  const { open } = await import("@tauri-apps/plugin-dialog");
+  const file = which === "keysFile";
+  const chosen = await open({
+    directory: !file,
+    multiple: false,
+    defaultPath: current,
+    title: file ? "Choose your prod.keys" : which === "engineDir" ? "Choose the nxnative folder" : "Choose a folder",
+    filters: file ? [{ name: "Keys", extensions: ["keys", "txt"] }] : undefined,
+  });
+  return typeof chosen === "string" ? chosen : null;
+};
+
+export const openSwitchFolder = async (which: SwitchPath): Promise<void> => {
+  if (runsInTauri) {
+    await invoke("open_switch_folder", { which });
+  }
+};
+
+export const convertSwitchGame = async (game: Game): Promise<void> => {
+  if (runsInTauri) {
+    await invoke("convert_switch_game", { dumpId: game.id });
+  }
+};
+
+export const cancelSwitchConversion = async (): Promise<void> => {
+  if (runsInTauri) {
+    await invoke("cancel_switch_conversion");
+  }
+};
+
+export const onSwitchConversion = async (handle: (news: ConversionNews) => void): Promise<() => void> => {
+  if (!runsInTauri) {
+    return () => {};
+  }
+  return listen<ConversionNews>("switch-conversion", (event) => handle(event.payload));
 };

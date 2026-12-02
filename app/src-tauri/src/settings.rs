@@ -24,6 +24,14 @@ pub struct Settings {
     pub quick_menu_shortcut: Option<String>,
     #[serde(default)]
     pub pinned_friends: BTreeSet<String>,
+    #[serde(default)]
+    pub switch_games_dir: Option<String>,
+    #[serde(default)]
+    pub switch_dumps_dir: Option<String>,
+    #[serde(default)]
+    pub switch_keys_file: Option<String>,
+    #[serde(default)]
+    pub switch_engine_dir: Option<String>,
 }
 
 impl Default for Settings {
@@ -37,6 +45,10 @@ impl Default for Settings {
             lightbar: true,
             quick_menu_shortcut: None,
             pinned_friends: BTreeSet::new(),
+            switch_games_dir: None,
+            switch_dumps_dir: None,
+            switch_keys_file: None,
+            switch_engine_dir: None,
         }
     }
 }
@@ -49,6 +61,15 @@ pub enum Toggle {
     ShowFriends,
     Sounds,
     Lightbar,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SwitchPath {
+    GamesDir,
+    DumpsDir,
+    KeysFile,
+    EngineDir,
 }
 
 fn enabled() -> bool {
@@ -116,6 +137,18 @@ pub fn set_quick_menu_shortcut(path: &Path, shortcut: Option<String>) -> Result<
     save(path, &settings)
 }
 
+pub fn set_switch_path(path: &Path, which: SwitchPath, value: Option<String>) -> Result<(), String> {
+    let mut settings = load(path);
+    let field = match which {
+        SwitchPath::GamesDir => &mut settings.switch_games_dir,
+        SwitchPath::DumpsDir => &mut settings.switch_dumps_dir,
+        SwitchPath::KeysFile => &mut settings.switch_keys_file,
+        SwitchPath::EngineDir => &mut settings.switch_engine_dir,
+    };
+    *field = value.filter(|value| !value.trim().is_empty());
+    save(path, &settings)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -170,6 +203,16 @@ mod tests {
         set_friend_pinned(&path, "steam:7656", true).unwrap();
         set_friend_pinned(&path, "psn:123", false).unwrap();
         assert_eq!(load(&path).pinned_friends.into_iter().collect::<Vec<_>>(), ["steam:7656"]);
+        let _ = fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    #[test]
+    fn remembers_and_resets_a_switch_folder() {
+        let path = temp_settings_path("switch");
+        set_switch_path(&path, SwitchPath::GamesDir, Some("/Users/me/Games/Switch".into())).unwrap();
+        assert_eq!(load(&path).switch_games_dir.as_deref(), Some("/Users/me/Games/Switch"));
+        set_switch_path(&path, SwitchPath::GamesDir, Some("  ".into())).unwrap();
+        assert_eq!(load(&path).switch_games_dir, None);
         let _ = fs::remove_dir_all(path.parent().unwrap());
     }
 

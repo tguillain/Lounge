@@ -80,6 +80,9 @@
         if (running) {
           return "Back to game";
         }
+        if (!game.installed && game.store === "switch") {
+          return game.download?.kind === "convert" ? "Converting…" : "Convert";
+        }
         if (!game.installed) {
           return "Install";
         }
@@ -103,7 +106,7 @@
       {:else if game.download}
         <span class="chip busy">{downloadLabel(game.download)}</span>
       {:else if !game.installed}
-        <span class="chip">Not installed</span>
+        <span class="chip">{game.store === "switch" ? "Not converted" : "Not installed"}</span>
       {:else}
         <span class="chip installed">Installed</span>
       {/if}

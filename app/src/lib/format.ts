@@ -8,6 +8,7 @@ const WEEK = 7 * DAY;
 const STORE_LABELS: Record<Store, string> = {
   steam: "Steam",
   epic: "Epic Games",
+  switch: "Switch",
 };
 
 export const storeLabel = (store: Store): string => STORE_LABELS[store];

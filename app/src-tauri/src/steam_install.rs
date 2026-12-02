@@ -117,6 +117,11 @@ pub fn bring_lounge_back(app: &AppHandle) {
     };
     let _ = main.unminimize();
     let _ = main.show();
+    raise(app, &main);
+}
+
+#[cfg(windows)]
+fn raise(app: &AppHandle, main: &tauri::WebviewWindow) {
     if let Ok(handle) = main.hwnd() {
         let handle = handle.0 as isize;
         let _ = app.run_on_main_thread(move || {
@@ -125,6 +130,11 @@ pub fn bring_lounge_back(app: &AppHandle) {
     } else {
         let _ = main.set_focus();
     }
+}
+
+#[cfg(not(windows))]
+fn raise(_app: &AppHandle, main: &tauri::WebviewWindow) {
+    let _ = main.set_focus();
 }
 
 #[cfg(windows)]

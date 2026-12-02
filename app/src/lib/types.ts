@@ -1,4 +1,4 @@
-export type Store = "steam" | "epic";
+export type Store = "steam" | "epic" | "switch";
 
 export type GameImages = {
   hero: string | null;
@@ -9,7 +9,7 @@ export type GameImages = {
 };
 
 export type Download = {
-  kind: "install" | "update";
+  kind: "install" | "update" | "convert";
   state: "downloading" | "paused" | "queued";
   percent: number | null;
 };
@@ -149,4 +149,30 @@ export type AudioOutput = {
   detail: string | null;
   kind: AudioOutputKind;
   current: boolean;
+};
+
+export type SwitchPath = "gamesDir" | "dumpsDir" | "keysFile" | "engineDir";
+
+export type ConversionProgress = {
+  dumpId: string;
+  name: string;
+  stage: string | null;
+  percent: number | null;
+};
+
+export type SwitchSetup = {
+  available: boolean;
+  gamesDir?: string;
+  dumpsDir?: string;
+  keysFile?: string;
+  engineDir?: string | null;
+  engineFound: boolean;
+  keysFound: boolean;
+  converting: ConversionProgress | null;
+};
+
+export type ConversionNews = ConversionProgress & {
+  state: "running" | "done" | "failed" | "cancelled";
+  message: string | null;
+  gameId: string | null;
 };
