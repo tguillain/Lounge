@@ -102,6 +102,10 @@ For the Switch games you dumped from your own console and turned into Mac apps w
 - macOS's **Games** app also answers the PS button: turn that off in **System Settings → Game Controllers**, or both open.
 - On the Mac, Lounge is for these games for now: Steam and Epic libraries, friends, the sound output and the power options are Windows only.
 
+<p align="center">
+  <img src="docs/screenshots/mac-home.jpg" alt="Lounge's Home screen on a Mac: Mario Kart 8 Deluxe with a Switch badge, its play time and size, a Play button, and the game in the Recently played shelf" width="100%" />
+</p>
+
 ### 🪶 Light on purpose
 - The main window is **destroyed** while you play, not just hidden. What's left is a tray icon and a tiny watcher.
 - Native Rust core on the system WebView2. No bundled Chromium, a ~2.5 MB installer.
