@@ -45,7 +45,8 @@ if (!existsSync(keyPath)) {
 }
 
 const tauriCli = join(appDir, "node_modules", "@tauri-apps", "cli", "tauri.js");
-const signUpdates = JSON.stringify({ bundle: { createUpdaterArtifacts: true } });
+// Signs the update archives, as the release workflow does with the same file.
+const signUpdates = join(tauriDir, "tauri.release.conf.json");
 const build = spawnSync(process.execPath, [tauriCli, "build", "--bundles", target.bundles, "--config", signUpdates, ...process.argv.slice(2)], {
   cwd: appDir,
   stdio: "inherit",
