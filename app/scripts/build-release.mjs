@@ -72,14 +72,24 @@ if (!existsSync(signaturePath)) {
   process.exit(1);
 }
 
+// A draft release's files can't be downloaded anonymously, so the GitHub CLI
+// reads the manifest first; the public download serves a published release.
+const publishedManifest = async () => {
+  const viaCli = spawnSync("gh", ["release", "download", `v${version}`, "--pattern", "latest.json", "--output", "-"], {
+    cwd: appDir,
+    encoding: "utf8",
+  });
+  if (viaCli.status === 0 && viaCli.stdout.trim()) {
+    return JSON.parse(viaCli.stdout);
+  }
+  const response = await fetch(`${downloadBase}/v${version}/latest.json`);
+  return response.ok ? response.json() : null;
+};
+
 const published = async () => {
   try {
-    const response = await fetch(`${downloadBase}/v${version}/latest.json`);
-    if (!response.ok) {
-      return {};
-    }
-    const manifest = await response.json();
-    return manifest.version === version ? (manifest.platforms ?? {}) : {};
+    const manifest = await publishedManifest();
+    return manifest?.version === version ? (manifest.platforms ?? {}) : {};
   } catch {
     return {};
   }
