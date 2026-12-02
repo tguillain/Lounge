@@ -274,7 +274,7 @@ const previewPreferences: Preferences = {
   lightbar: true,
   quickMenuShortcut: null,
   pinnedFriends: ["psn:2"],
-  version: "0.2.2",
+  version: "0.2.3",
   canUpdate: true,
 };
 
