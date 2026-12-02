@@ -18,6 +18,7 @@ pub const BATTERY_EVENT: &str = "controller-battery";
 pub enum Kind {
     DualSense,
     Xbox,
+    Phone,
     Other,
 }
 
@@ -132,6 +133,32 @@ pub fn set_battery(app: &AppHandle, id: &str, battery: Option<Battery>) {
         _ => false,
     });
     if updated {
+        changed(app, before);
+    }
+}
+
+/// The game numbers a phone itself (nxnative answers its player): the
+/// Players screen shows that number, and a controller that had it moves to
+/// the lowest one free.
+pub fn set_player(app: &AppHandle, id: &str, player: u8) {
+    let controllers = state(app);
+    let before = controllers.shown_battery();
+    let changed_any = controllers.with(|list| {
+        let Some(index) = list.iter().position(|controller| controller.id == id) else {
+            return false;
+        };
+        if list[index].player == player {
+            return false;
+        }
+        list[index].player = player;
+        let taken: Vec<u8> = list.iter().map(|controller| controller.player).collect();
+        if let Some(other) = list.iter().position(|controller| controller.id != id && controller.player == player) {
+            let free = lowest_free_player(&taken);
+            list[other].player = free;
+        }
+        true
+    });
+    if changed_any {
         changed(app, before);
     }
 }

@@ -6,7 +6,7 @@ import type { PadAction } from "./input/gamepad-mapping";
 import { hueOf } from "./format";
 import { previewAchievements, previewLibrary, previewOwned, previewSessions } from "./preview-library";
 import type { Downloads } from "./downloads";
-import type { Controller, ConversionNews, GameSetting, SwitchPath, SwitchSetup } from "./types";
+import type { Controller, PhoneLink, ConversionNews, GameSetting, SwitchPath, SwitchSetup } from "./types";
 import type { AchievementsResult, AudioOutput, AvailableUpdate, Battery, Friend, FriendsResult, Game, InstallWindowNews, OwnedResult, PlaySession, Preferences, SteamLibrary, Session, Toggle, Volume, GameDetails, Picture } from "./types";
 
 const runsInTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -574,3 +574,6 @@ export const onControllersChanged = async (handle: (controllers: Controller[]) =
 /** A button pressed on a controller, so its card can light up. */
 export const onControllerPressed = async (handle: (id: string) => void): Promise<() => void> =>
   runsInTauri ? listen<string>("controller-pressed", (event) => handle(event.payload)) : () => {};
+
+/** Starts the page phones open as controllers, and gives its address and QR code. */
+export const startPhonePads = async (): Promise<PhoneLink> => invoke<PhoneLink>("start_phone_pads");

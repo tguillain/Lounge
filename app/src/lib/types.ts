@@ -198,8 +198,10 @@ export type GameSetting = {
 export type Controller = {
   id: string;
   name: string;
-  kind: "dualsense" | "xbox" | "other";
+  kind: "dualsense" | "xbox" | "phone" | "other";
   player: number;
   wireless: boolean | null;
   battery: Battery | null;
 };
+
+export type PhoneLink = { url: string; qrSvg: string };

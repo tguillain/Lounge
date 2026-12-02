@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="theme-color" content="#0a0a0c" />
+<title>Lounge controller</title>
+<style>
+  :root {
+    --bg: #0a0a0c;
+    --surface: #1c1c20;
+    --surface-pressed: #f2f2f4;
+    --text: #f2f2f4;
+    --text-dim: rgba(242, 242, 244, 0.55);
+    --accent: #30d158;
+    --ring: rgba(255, 255, 255, 0.14);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font: 600 15px/1.2 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    overflow: hidden;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+  main {
+    position: fixed;
+    inset: 0;
+    padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    grid-template-rows: auto 1fr;
+    gap: 8px 16px;
+  }
+  .shoulders { display: flex; gap: 10px; }
+  .shoulders.right { justify-content: flex-end; }
+  .top { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .player {
+    min-width: 132px;
+    padding: 8px 16px;
+    border-radius: 999px;
+    background: var(--surface);
+    text-align: center;
+    font-size: 16px;
+  }
+  .player strong { font-size: 22px; }
+  .player.waiting { color: var(--text-dim); font-size: 13px; }
+  .status { font-size: 12px; color: var(--text-dim); min-height: 1.2em; text-align: center; }
+  .chip {
+    border: 0;
+    border-radius: 999px;
+    padding: 7px 14px;
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    font-size: 13px;
+  }
+  .chip b { color: var(--accent); }
+  .stick-zone, .face-zone { display: flex; align-items: center; justify-content: center; }
+  .stick {
+    position: relative;
+    width: min(42vh, 210px);
+    height: min(42vh, 210px);
+    border-radius: 50%;
+    background: var(--surface);
+    box-shadow: inset 0 0 0 2px var(--ring);
+  }
+  .knob {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 42%;
+    height: 42%;
+    margin: -21% 0 0 -21%;
+    border-radius: 50%;
+    background: #3a3a40;
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5);
+    transition: transform 0.08s ease;
+  }
+  .stick.held .knob { background: var(--text); transition: none; }
+  .face {
+    position: relative;
+    width: min(46vh, 230px);
+    height: min(46vh, 230px);
+  }
+  .btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: 50%;
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    font-size: 22px;
+    box-shadow: inset 0 0 0 2px var(--ring);
+  }
+  .btn.down { background: var(--surface-pressed); color: var(--bg); }
+  .face .btn { position: absolute; width: 35%; height: 35%; }
+  .face .top { left: 32.5%; top: 0; }
+  .face .right { right: 0; top: 32.5%; }
+  .face .bottom { left: 32.5%; bottom: 0; }
+  .face .left { left: 0; top: 32.5%; }
+  .shoulder { border-radius: 14px; width: 74px; height: 44px; font-size: 16px; }
+  .middle { display: flex; align-items: center; justify-content: center; gap: 22px; }
+  .small { width: 46px; height: 46px; font-size: 22px; }
+  .turn {
+    position: fixed;
+    inset: 0;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 32px;
+    text-align: center;
+    background: var(--bg);
+    font-size: 18px;
+    z-index: 10;
+  }
+  @media (orientation: portrait) { .turn { display: flex; } }
+</style>
+</head>
+<body>
+<div class="turn">Turn your phone sideways to play.</div>
+<main>
+  <div class="shoulders">
+    <button class="btn shoulder" data-btn="ZL">ZL</button>
+    <button class="btn shoulder" data-btn="L">L</button>
+  </div>
+  <div class="top">
+    <div class="player waiting" id="player">Connecting…</div>
+    <button class="chip" id="layout">Layout: <b id="layout-name">Nintendo</b></button>
+    <div class="status" id="status"></div>
+  </div>
+  <div class="shoulders right">
+    <button class="btn shoulder" data-btn="R">R</button>
+    <button class="btn shoulder" data-btn="ZR">ZR</button>
+  </div>
+  <div class="stick-zone">
+    <div class="stick" id="stick"><div class="knob" id="knob"></div></div>
+  </div>
+  <div class="middle">
+    <button class="btn small" data-btn="MINUS">−</button>
+    <button class="btn small" data-btn="PLUS">+</button>
+  </div>
+  <div class="face-zone">
+    <div class="face">
+      <button class="btn top" data-btn="X" data-face="top"></button>
+      <button class="btn left" data-btn="Y" data-face="left"></button>
+      <button class="btn right" data-btn="A" data-face="right"></button>
+      <button class="btn bottom" data-btn="B" data-face="bottom"></button>
+    </div>
+  </div>
+</main>
+<script>
+  // Buttons go to the game by position, as nxnative reads a controller: right A, bottom B, top X, left Y.
+  // The PlayStation layout only relabels them here; the game swaps A and B, X and Y for this player.
+  const BITS = { A: 1, B: 2, X: 4, Y: 8, L: 64, R: 128, ZL: 256, ZR: 512, PLUS: 1024, MINUS: 2048 };
+  const LABELS = {
+    nintendo: { top: "X", right: "A", bottom: "B", left: "Y" },
+    playstation: { top: "△", right: "○", bottom: "✕", left: "□" },
+  };
+  const STICK_MAX = 32767;
+  const KEEPALIVE_MS = 500;
+
+  const store = (() => {
+    try { return window.localStorage; } catch { return null; }
+  })();
+  const remember = (key, fallback) => { try { return store?.getItem(key) ?? fallback; } catch { return fallback; } };
+  const keep = (key, value) => { try { store?.setItem(key, value); } catch {} };
+
+  let padId = remember("lounge-pad-id", null);
+  if (!padId) {
+    padId = Math.random().toString(36).slice(2, 10);
+    keep("lounge-pad-id", padId);
+  }
+  let playstation = remember("lounge-layout", "nintendo") === "playstation";
+
+  const state = { buttons: 0, lx: 0, ly: 0 };
+  let socket = null;
+  let sentAt = 0;
+  let dirty = true;
+  let retry = 500;
+
+  const playerEl = document.getElementById("player");
+  const statusEl = document.getElementById("status");
+  const layoutName = document.getElementById("layout-name");
+
+  const showLayout = () => {
+    const labels = playstation ? LABELS.playstation : LABELS.nintendo;
+    document.querySelectorAll("[data-face]").forEach((el) => (el.textContent = labels[el.dataset.face]));
+    layoutName.textContent = playstation ? "PlayStation" : "Nintendo";
+  };
+
+  const send = (message) => {
+    if (socket && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
+  };
+
+  const connect = () => {
+    const token = new URLSearchParams(location.search).get("t") || "";
+    socket = new WebSocket(`ws://${location.host}/ws?t=${encodeURIComponent(token)}`);
+    socket.onopen = () => {
+      retry = 500;
+      statusEl.textContent = "";
+      playerEl.className = "player waiting";
+      playerEl.textContent = "Press a button to join";
+      send({ t: "hello", id: padId });
+      send({ t: "layout", ps: playstation });
+      dirty = true;
+    };
+    socket.onmessage = (event) => {
+      let message;
+      try { message = JSON.parse(event.data); } catch { return; }
+      if (typeof message.player === "number") {
+        playerEl.className = "player";
+        playerEl.innerHTML = `Player <strong>${message.player}</strong>`;
+      }
+    };
+    socket.onclose = () => {
+      playerEl.className = "player waiting";
+      playerEl.textContent = "Reconnecting…";
+      statusEl.textContent = "Keep the phone on the same Wi-Fi as the Mac.";
+      setTimeout(connect, retry);
+      retry = Math.min(retry * 2, 5000);
+    };
+  };
+
+  // The state goes out when it changes, at most once a frame, and every half second so the game knows the phone is still there.
+  const tick = (now) => {
+    if (dirty || now - sentAt > KEEPALIVE_MS) {
+      send({ t: "pad", b: state.buttons, lx: state.lx, ly: state.ly });
+      sentAt = now;
+      dirty = false;
+    }
+    requestAnimationFrame(tick);
+  };
+
+  const press = (bit, down) => {
+    const before = state.buttons;
+    state.buttons = down ? state.buttons | bit : state.buttons & ~bit;
+    if (state.buttons !== before) {
+      dirty = true;
+      if (down && navigator.vibrate) navigator.vibrate(8);
+    }
+  };
+
+  document.querySelectorAll("[data-btn]").forEach((el) => {
+    const bit = BITS[el.dataset.btn];
+    const pointers = new Set();
+    const update = () => {
+      el.classList.toggle("down", pointers.size > 0);
+      press(bit, pointers.size > 0);
+    };
+    el.addEventListener("pointerdown", (event) => {
+      event.preventDefault();
+      el.setPointerCapture(event.pointerId);
+      pointers.add(event.pointerId);
+      update();
+    });
+    const release = (event) => { pointers.delete(event.pointerId); update(); };
+    el.addEventListener("pointerup", release);
+    el.addEventListener("pointercancel", release);
+    el.addEventListener("lostpointercapture", release);
+  });
+
+  const stick = document.getElementById("stick");
+  const knob = document.getElementById("knob");
+  let stickPointer = null;
+  const moveStick = (event) => {
+    const box = stick.getBoundingClientRect();
+    const radius = box.width / 2;
+    let dx = (event.clientX - (box.left + radius)) / radius;
+    let dy = (event.clientY - (box.top + radius)) / radius;
+    const length = Math.hypot(dx, dy);
+    if (length > 1) { dx /= length; dy /= length; }
+    knob.style.transform = `translate(${dx * radius * 0.6}px, ${dy * radius * 0.6}px)`;
+    state.lx = Math.round(dx * STICK_MAX);
+    state.ly = Math.round(-dy * STICK_MAX);
+    dirty = true;
+  };
+  stick.addEventListener("pointerdown", (event) => {
+    event.preventDefault();
+    stickPointer = event.pointerId;
+    stick.setPointerCapture(event.pointerId);
+    stick.classList.add("held");
+    moveStick(event);
+  });
+  stick.addEventListener("pointermove", (event) => { if (event.pointerId === stickPointer) moveStick(event); });
+  const centre = (event) => {
+    if (event.pointerId !== stickPointer) return;
+    stickPointer = null;
+    stick.classList.remove("held");
+    knob.style.transform = "";
+    state.lx = 0;
+    state.ly = 0;
+    dirty = true;
+  };
+  stick.addEventListener("pointerup", centre);
+  stick.addEventListener("pointercancel", centre);
+
+  document.getElementById("layout").addEventListener("click", () => {
+    playstation = !playstation;
+    keep("lounge-layout", playstation ? "playstation" : "nintendo");
+    showLayout();
+    send({ t: "layout", ps: playstation });
+  });
+
+  document.addEventListener("contextmenu", (event) => event.preventDefault());
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) { state.buttons = 0; state.lx = 0; state.ly = 0; dirty = true; }
+  });
+
+  showLayout();
+  connect();
+  requestAnimationFrame(tick);
+</script>
+</body>
+</html>

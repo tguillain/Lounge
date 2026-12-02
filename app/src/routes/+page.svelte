@@ -50,6 +50,7 @@
     onSwitchConversion,
     getSwitchGameSettings,
     getControllers,
+    startPhonePads,
     onControllersChanged,
     onControllerPressed,
     setSwitchGameSetting,
@@ -125,6 +126,7 @@
     SwitchPath,
     GameSetting,
     Controller,
+    PhoneLink,
     ConversionNews,
   } from "$lib/types";
   import {
@@ -240,6 +242,7 @@
   let playersGame = $state<Game | null>(null);
   let playersJoin = $state<GameSetting | null>(null);
   let playersNote = $state<string | null>(null);
+  let phoneLink = $state<PhoneLink | string | null | undefined>(undefined);
   const PRESS_TO_JOIN = "DM_PAD_PRESS_TO_JOIN";
   const PING_MS = 700;
   let menuIndex = $state(0);
@@ -593,7 +596,14 @@
       .then((list) => (controllers = list))
       .catch(() => {});
     if (game.store !== "switch" || !game.installed) {
+      phoneLink = undefined;
       return;
+    }
+    if (typeof phoneLink !== "object" || phoneLink === null) {
+      phoneLink = null;
+      startPhonePads()
+        .then((link) => (phoneLink = link))
+        .catch((error) => (phoneLink = String(error)));
     }
     try {
       const settings = await getSwitchGameSettings(game);
@@ -2295,6 +2305,7 @@
       pinged={pingedControllers}
       join={playersJoin}
       focused={playersJoin !== null}
+      phones={phoneLink}
       mode={inputMode}
       note={playersNote}
       onToggleJoin={togglePlayersJoin}

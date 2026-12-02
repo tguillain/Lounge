@@ -2,7 +2,7 @@
   import Hints from "./Hints.svelte";
   import { controllerDetail, controllerName, playerLights } from "$lib/controllers";
   import type { InputMode } from "$lib/input/gamepad-mapping";
-  import type { Controller, GameSetting } from "$lib/types";
+  import type { Controller, GameSetting, PhoneLink } from "$lib/types";
 
   type Props = {
     title: string;
@@ -11,13 +11,15 @@
     /** A Switch game's "Press a button to join", null for other games. */
     join: GameSetting | null;
     focused: boolean;
+    /** The phones' page, for a Switch game on the Mac: null while it starts, a message when it can't. */
+    phones?: PhoneLink | string | null;
     mode: InputMode;
     note?: string | null;
     onToggleJoin: () => void;
     onClose: () => void;
   };
 
-  let { title, controllers, pinged, join, focused, mode, note = null, onToggleJoin, onClose }: Props = $props();
+  let { title, controllers, pinged, join, focused, phones = undefined, mode, note = null, onToggleJoin, onClose }: Props = $props();
 
   const joinOn = $derived(join !== null && join.value === join.on);
 </script>
@@ -50,6 +52,23 @@
         </li>
       {/each}
     </ul>
+  {/if}
+
+  {#if phones !== undefined}
+    <section class="phones" aria-label="Phones as controllers">
+      {#if phones === null}
+        <p class="phones-text">Getting the phones' page ready…</p>
+      {:else if typeof phones === "string"}
+        <p class="phones-text">{phones}</p>
+      {:else}
+        <div class="qr" aria-hidden="true">{@html phones.qrSvg}</div>
+        <div class="phones-text">
+          <p class="phones-title">Play with a phone</p>
+          <p>Scan this code with the phone's camera. The phone has to be on the same Wi-Fi as this Mac, and turned sideways.</p>
+          <p class="url">{phones.url.replace(/\?.*$/, "")}</p>
+        </div>
+      {/if}
+    </section>
   {/if}
 
   {#if join}
@@ -192,6 +211,55 @@
   .light.lit {
     background: #fff;
     box-shadow: 0 0 6px rgba(255, 255, 255, 0.8);
+  }
+
+  .phones {
+    padding: 14px;
+    border-radius: 18px;
+    background: rgba(255, 255, 255, 0.06);
+    display: flex;
+    align-items: center;
+    gap: 18px;
+  }
+
+  .qr {
+    flex: none;
+    width: 132px;
+    height: 132px;
+    padding: 6px;
+    border-radius: 12px;
+    background: #fff;
+  }
+
+  .qr :global(svg) {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  .phones-text {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--text-tertiary);
+  }
+
+  .phones-text p {
+    margin: 0;
+  }
+
+  .phones-title {
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  .url {
+    font-family: ui-monospace, monospace;
+    font-size: 12px;
   }
 
   .row {

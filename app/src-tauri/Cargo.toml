@@ -38,9 +38,13 @@ tauri-plugin-dialog = "2"
 libc = "0.2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
+axum = { version = "0.8", features = ["ws"] }
+getrandom = "0.2"
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", features = ["NSWindow", "NSResponder", "NSApplication", "NSRunningApplication", "libc"] }
 objc2-game-controller = "0.3"
+qrcode = { version = "0.14", default-features = false, features = ["svg"] }
+tokio = { version = "1", features = ["net", "sync", "time", "macros", "rt"] }
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.55"

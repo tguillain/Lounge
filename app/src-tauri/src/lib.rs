@@ -13,6 +13,7 @@ mod game;
 mod game_controllers;
 mod history;
 mod lightbar;
+mod phone_pads;
 mod nx_settings;
 mod logo;
 mod owned;
@@ -356,6 +357,11 @@ fn get_controller_battery(controllers: tauri::State<'_, controllers::Controllers
 }
 
 #[tauri::command]
+async fn start_phone_pads(app: tauri::AppHandle) -> Result<phone_pads::PhoneLink, String> {
+    tauri::async_runtime::spawn_blocking(move || phone_pads::start(&app)).await.map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
 fn get_controllers(controllers: tauri::State<'_, controllers::Controllers>) -> Vec<controllers::Controller> {
     controllers.list()
 }
@@ -575,7 +581,7 @@ async fn quick_menu_quit_game(app: tauri::AppHandle) -> Result<(), String> {
 #[tauri::command]
 fn launch_game(app: tauri::AppHandle, uri: String) -> Result<(), String> {
     if let Some(game_id) = uri.strip_prefix(switch::LAUNCH_PREFIX) {
-        return switch::launch(game_id);
+        return switch::launch(game_id, phone_pads::game_socket(&app).as_deref());
     }
     if !ALLOWED_LAUNCH_PREFIXES.iter().any(|prefix| uri.starts_with(prefix)) {
         return Err(format!("Refused launch link: {uri}"));
@@ -672,6 +678,7 @@ pub fn run() {
             take_settings_request,
             get_controller_battery,
             get_controllers,
+            start_phone_pads,
             get_controller_family,
             open_game_bar_settings,
             is_dualsense_read_by_lounge,

@@ -115,10 +115,18 @@ pub fn dump(dump_id: &str) -> Option<Dump> {
 /// Lounge shows the game's settings itself, so the game starts straight away
 /// without nxnative's settings window (DM_LAUNCHER=0); the choices saved in
 /// Lounge apply all the same.
-pub fn launch(game_id: &str) -> Result<(), String> {
+///
+/// With `remote_pads`, the game also listens there for remote controllers
+/// (DM_REMOTE_PADS): the phones Lounge relays. A game made with an nxnative
+/// that predates it ignores the variable.
+pub fn launch(game_id: &str, remote_pads: Option<&Path>) -> Result<(), String> {
     let path = app_path(game_id).ok_or("Lounge couldn't find this game's app any more.")?;
-    let status = Command::new("/usr/bin/open")
-        .args(["--env", "DM_LAUNCHER=0"])
+    let mut command = Command::new("/usr/bin/open");
+    command.args(["--env", "DM_LAUNCHER=0"]);
+    if let Some(socket) = remote_pads {
+        command.arg("--env").arg(format!("DM_REMOTE_PADS={}", socket.display()));
+    }
+    let status = command
         .arg(&path)
         .status()
         .map_err(|error| error.to_string())?;

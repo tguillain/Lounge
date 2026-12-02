@@ -13,6 +13,7 @@ export const playerLights = (player: number): boolean[] => {
 const KIND_NAMES: Record<Controller["kind"], string> = {
   dualsense: "DualSense",
   xbox: "Xbox controller",
+  phone: "Phone",
   other: "Controller",
 };
 
