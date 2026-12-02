@@ -1,9 +1,9 @@
 import { shortcutLabel } from "./shortcut";
-import type { Preferences, Toggle, UpdateStatus } from "./types";
+import type { Preferences, SwitchPath, SwitchSetup, Toggle, UpdateStatus } from "./types";
 
 export type SteamKeyState = "connected" | "missing" | "unknown";
 
-export type SettingsSection = "General" | "Controller" | "In game" | "Friends" | "About";
+export type SettingsSection = "General" | "Controller" | "In game" | "Friends" | "Switch" | "About";
 
 type RowBase = { id: string; section: SettingsSection; label: string; description: string };
 
@@ -16,7 +16,8 @@ export type SettingsRow =
       danger?: boolean;
       highlight?: boolean;
       inert?: boolean;
-    });
+    })
+  | (RowBase & { kind: "path"; path: SwitchPath; value: string; highlight?: boolean });
 
 const steamKeyValue: Record<SteamKeyState, string> = {
   connected: "Connected",
@@ -68,12 +69,61 @@ const shortcutRow = (preferences: Preferences, capturing: boolean): SettingsRow 
   value: capturing ? "Press keys…" : preferences.quickMenuShortcut ? shortcutLabel(preferences.quickMenuShortcut) : "Off",
 });
 
+const home = (path: string | null | undefined): string => (path ? path.replace(/^\/Users\/[^/]+/, "~") : "");
+
+export const switchRows = (setup: SwitchSetup | null): SettingsRow[] => {
+  if (!setup?.available) {
+    return [];
+  }
+  const row = (path: SwitchPath, id: string, label: string, description: string, value: string, highlight = false): SettingsRow => ({
+    id,
+    section: "Switch",
+    kind: "path",
+    path,
+    label,
+    description,
+    value,
+    highlight,
+  });
+  return [
+    row("gamesDir", "switch-games", "Switch games", `Converted games go to ${home(setup.gamesDir)}.`, "Change"),
+    row(
+      "dumpsDir",
+      "switch-dumps",
+      "Dumps to convert",
+      `${home(setup.dumpsDir)}: one folder per game (NSP, XCI, NSZ, XCZ), a Switch 2 dump, or a NUP file.`,
+      "Change",
+    ),
+    row(
+      "keysFile",
+      "switch-keys",
+      "prod.keys",
+      setup.keysFound
+        ? `${home(setup.keysFile)}, from your own console. Switch 2 dumps don't need them.`
+        : `Not found at ${home(setup.keysFile)}. Switch 1 dumps need the keys of your own console.`,
+      setup.keysFound ? "Change" : "Choose",
+      !setup.keysFound,
+    ),
+    row(
+      "engineDir",
+      "switch-engine",
+      "nxnative",
+      setup.engineFound
+        ? `Converts with ${home(setup.engineDir)}.`
+        : "Not found. Install nxnative (or NX2Apple) and choose its folder: needs Xcode and an Apple silicon Mac.",
+      setup.engineFound ? "Change" : "Choose",
+      !setup.engineFound,
+    ),
+  ];
+};
+
 export const settingsRows = (
   preferences: Preferences,
   steamKey: SteamKeyState,
   update: UpdateStatus,
   capturingShortcut = false,
   psn: SteamKeyState = "missing",
+  switchSetup: SwitchSetup | null = null,
 ): SettingsRow[] => [
   {
     id: "start-with-windows",
@@ -191,6 +241,7 @@ export const settingsRows = (
         } satisfies SettingsRow,
       ]
     : []),
+  ...switchRows(switchSetup),
   updateRow(preferences, update),
   {
     id: "releases",

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyDownloads, downloadLabel } from "./downloads";
+import { applyConversion, applyDownloads, downloadLabel } from "./downloads";
 import { previewLibrary } from "./preview-library";
 import type { Download } from "./types";
 
@@ -39,5 +39,28 @@ describe("applyDownloads", () => {
 
   it("asks for a rescan when Steam starts installing a game Lounge doesn't list yet", () => {
     expect(applyDownloads(games, { "steam:999": updating }).needsRescan).toBe(true);
+  });
+});
+
+describe("conversions", () => {
+  const games = previewLibrary().map((game) => ({ ...game, download: null }));
+  const [first, second] = games;
+
+  it("labels a conversion with its progress", () => {
+    expect(downloadLabel({ kind: "convert", state: "downloading", percent: 37 })).toBe("Converting 37%");
+  });
+
+  it("moves the progress onto the dump being converted, and clears it after", () => {
+    const converting = applyConversion(games, { dumpId: first.id, percent: 12 });
+    expect(converting[0].download).toEqual({ kind: "convert", state: "downloading", percent: 12 });
+    expect(converting[1].download).toBeNull();
+    expect(applyConversion(converting, null)[0].download).toBeNull();
+  });
+
+  it("keeps a conversion when Steam's downloads change", () => {
+    const converting = applyConversion(games, { dumpId: second.id, percent: 50 });
+    const result = applyDownloads(converting, {});
+    expect(result.games[1].download?.kind).toBe("convert");
+    expect(result.needsRescan).toBe(false);
   });
 });

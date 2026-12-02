@@ -1,6 +1,7 @@
 mod achievements;
 mod audio;
 mod autostart;
+mod convert;
 mod details;
 mod dualsense_output;
 mod epic;
@@ -23,6 +24,7 @@ mod settings;
 mod shortcut;
 mod steam;
 mod steam_install;
+mod switch;
 mod update;
 mod vdf;
 mod watcher;
@@ -157,8 +159,81 @@ fn play_log(app: &tauri::AppHandle) -> playtime::PlayLog {
 fn find_game(game_id: &str, logo_cache: Option<&std::path::Path>, play_log: &playtime::PlayLog) -> Option<Game> {
     match session::steam_app_id(game_id) {
         Some(app_id) => steam::find_game(app_id, logo_cache),
+        None if game_id.starts_with(switch::GAME_PREFIX) => {
+            let art_cache = logo_cache.and_then(|dir| dir.parent()).map(switch_art_dir);
+            switch::find_game(game_id, play_log, art_cache.as_deref())
+        }
         None => epic::find_game(game_id, play_log),
     }
+}
+
+fn switch_art_dir(cache_dir: &std::path::Path) -> PathBuf {
+    let dir = cache_dir.join("switch");
+    let _ = std::fs::create_dir_all(&dir);
+    dir
+}
+
+fn switch_art_cache(app: &tauri::AppHandle) -> Option<PathBuf> {
+    app.path().app_cache_dir().ok().map(|dir| switch_art_dir(&dir))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SwitchSetup {
+    available: bool,
+    #[serde(flatten)]
+    config: Option<switch::Config>,
+    engine_found: bool,
+    keys_found: bool,
+    converting: Option<convert::Progress>,
+}
+
+#[tauri::command]
+fn get_switch_setup() -> SwitchSetup {
+    let config = switch::config();
+    SwitchSetup {
+        available: cfg!(target_os = "macos"),
+        engine_found: config
+            .as_ref()
+            .and_then(|config| config.engine_dir.as_ref())
+            .is_some_and(|dir| dir.join(switch::BUILD_SCRIPT).is_file()),
+        keys_found: config.as_ref().is_some_and(|config| config.keys_file.is_file()),
+        config,
+        converting: convert::current(),
+    }
+}
+
+#[tauri::command]
+fn set_switch_path(app: tauri::AppHandle, which: settings::SwitchPath, value: Option<String>) -> Result<SwitchSetup, String> {
+    let path = settings::path(&app)?;
+    settings::set_switch_path(&path, which, value)?;
+    switch::configure(&settings::load(&path));
+    Ok(get_switch_setup())
+}
+
+#[tauri::command]
+fn open_switch_folder(which: settings::SwitchPath) -> Result<(), String> {
+    let config = switch::config().ok_or("Switch games aren't set up yet.")?;
+    let folder = match which {
+        settings::SwitchPath::GamesDir => config.games_dir,
+        settings::SwitchPath::DumpsDir => {
+            let _ = std::fs::create_dir_all(&config.dumps_dir);
+            config.dumps_dir
+        }
+        settings::SwitchPath::KeysFile => config.keys_file.parent().map(PathBuf::from).unwrap_or_default(),
+        settings::SwitchPath::EngineDir => config.engine_dir.ok_or("Lounge hasn't found nxnative yet.")?,
+    };
+    folder::open(&folder)
+}
+
+#[tauri::command]
+fn convert_switch_game(app: tauri::AppHandle, dump_id: String) -> Result<(), String> {
+    convert::start(&app, &dump_id)
+}
+
+#[tauri::command]
+fn cancel_switch_conversion() -> Result<(), String> {
+    convert::cancel()
 }
 
 fn store_cache_dir(app: &tauri::AppHandle) -> Option<PathBuf> {
@@ -362,8 +437,14 @@ async fn get_library(app: tauri::AppHandle) -> Result<Vec<Game>, String> {
     let logo_cache = logo_cache_dir(&app);
     let hidden = settings::load(&settings::path(&app)?).hidden_games;
     let log = play_log(&app);
+    let art_cache = switch_art_cache(&app);
     tauri::async_runtime::spawn_blocking(move || {
-        let mut games: Vec<Game> = steam::scan(logo_cache.as_deref()).into_iter().chain(epic::scan(&log)).collect();
+        let converting = convert::current();
+        let mut games: Vec<Game> = steam::scan(logo_cache.as_deref())
+            .into_iter()
+            .chain(epic::scan(&log))
+            .chain(switch::scan(&log, art_cache.as_deref(), converting.as_ref()))
+            .collect();
         for game in &mut games {
             game.hidden = hidden.contains(&game.id);
         }
@@ -446,6 +527,9 @@ async fn quick_menu_quit_game(app: tauri::AppHandle) -> Result<(), String> {
 
 #[tauri::command]
 fn launch_game(app: tauri::AppHandle, uri: String) -> Result<(), String> {
+    if let Some(game_id) = uri.strip_prefix(switch::LAUNCH_PREFIX) {
+        return switch::launch(game_id);
+    }
     if !ALLOWED_LAUNCH_PREFIXES.iter().any(|prefix| uri.starts_with(prefix)) {
         return Err(format!("Refused launch link: {uri}"));
     }
@@ -485,6 +569,7 @@ pub fn run() {
     }
     let app = builder
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(shortcut::plugin())
         .manage(update::UpdateState::default())
@@ -499,6 +584,15 @@ pub fn run() {
             }
             if let Some(logos) = logo_cache_dir(app.handle()) {
                 let _ = scope.allow_directory(logos, false);
+            }
+            if cfg!(target_os = "macos") {
+                if let Ok(path) = settings::path(app.handle()) {
+                    switch::configure(&settings::load(&path));
+                }
+                convert::init(app.handle());
+                if let Some(art) = switch_art_cache(app.handle()) {
+                    let _ = scope.allow_directory(art, false);
+                }
             }
             window::build_main(app.handle())?;
             build_tray(app)?;
@@ -555,7 +649,12 @@ pub fn run() {
             back_to_game,
             quick_menu_resume,
             quick_menu_open_lounge,
-            quick_menu_quit_game
+            quick_menu_quit_game,
+            get_switch_setup,
+            set_switch_path,
+            open_switch_folder,
+            convert_switch_game,
+            cancel_switch_conversion
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");

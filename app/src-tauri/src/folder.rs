@@ -1,5 +1,6 @@
 use std::path::Path;
 
+#[cfg(windows)]
 const LAST_SHELL_ERROR: isize = 32;
 
 pub fn open(folder: &Path) -> Result<(), String> {
@@ -26,7 +27,19 @@ fn open_with_shell(folder: &Path) -> Result<(), String> {
     }
 }
 
-#[cfg(not(windows))]
+/// An app bundle is a folder too: Finder shows it selected rather than open
+/// it, which would start the game.
+#[cfg(target_os = "macos")]
+fn open_with_shell(folder: &Path) -> Result<(), String> {
+    let mut command = std::process::Command::new("/usr/bin/open");
+    if folder.extension().is_some_and(|extension| extension == "app") {
+        command.arg("-R");
+    }
+    let status = command.arg(folder).status().map_err(|error| error.to_string())?;
+    if status.success() { Ok(()) } else { Err("Finder couldn't open the folder.".into()) }
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 fn open_with_shell(_folder: &Path) -> Result<(), String> {
     Err("Opening a folder only works on Windows.".into())
 }

@@ -5,7 +5,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Manager};
 
 use crate::process::{self, Process};
-use crate::{epic, focus, steam};
+use crate::{epic, focus, steam, switch};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Session {
@@ -40,6 +40,7 @@ pub fn install_dir(game_id: &str) -> Option<PathBuf> {
     match steam_app_id(game_id) {
         Some(app_id) => steam::install_path(app_id),
         None if game_id.starts_with("epic:") => epic::install_path(game_id),
+        None if game_id.starts_with(switch::GAME_PREFIX) => switch::app_path(game_id),
         None => None,
     }
 }
@@ -65,6 +66,9 @@ pub fn focus_game(game_id: &str) -> bool {
     let Some(install_dir) = install_dir(game_id) else {
         return false;
     };
+    if game_id.starts_with(switch::GAME_PREFIX) {
+        return switch::open_app(&install_dir).is_ok();
+    }
     let process_ids: Vec<u32> = game_processes(&install_dir).iter().map(|process| process.id).collect();
     focus::bring_to_front(&process_ids)
 }

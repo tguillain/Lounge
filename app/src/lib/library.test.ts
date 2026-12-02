@@ -104,3 +104,30 @@ describe("moveInGrid", () => {
     expect(moveInGrid(11, "down", 5, 12)).toEqual({ index: 11, leftTop: false });
   });
 });
+
+describe("Switch games", () => {
+  const converted = game("Mario Wonder", "switch", 500, 8, 42);
+  const dump = { ...game("Hades II", "switch", 0, 12, null), id: "switch-dump:Hades II", installed: false };
+  const notInstalled = { ...game("Portal 2", "steam", 0, 0, 10), installed: false };
+  const all = [...games, converted, dump, notInstalled];
+
+  it("keeps dumps to convert apart from the games Steam can install", () => {
+    expect(filterGames(all, "to-convert").map((g) => g.name)).toEqual(["Hades II"]);
+    expect(filterGames(all, "not-installed").map((g) => g.name)).toEqual(["Portal 2"]);
+    expect(filterGames(all, "switch").map((g) => g.name)).toEqual(["Mario Wonder"]);
+    expect(filterGames(all, "all").map((g) => g.name)).toContain("Mario Wonder");
+  });
+
+  it("offers the Switch and To convert filters only when there is something in them", () => {
+    expect(availableFilters(all).map((f) => f.label)).toEqual([
+      "All",
+      "Steam",
+      "Epic Games",
+      "Switch",
+      "To convert (1)",
+      "Not installed (1)",
+      "Hidden (1)",
+    ]);
+    expect(availableFilters(games).map((f) => f.id)).not.toContain("switch");
+  });
+});

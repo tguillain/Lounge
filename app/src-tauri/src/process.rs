@@ -112,7 +112,49 @@ mod platform {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+mod platform {
+    use std::ffi::CStr;
+    use std::io;
+    use std::os::raw::{c_char, c_int, c_void};
+    use std::path::PathBuf;
+
+    const PATH_MAX: usize = 4 * 1024;
+    const NAME_MAX: usize = 2 * 1024;
+
+    pub fn entries() -> Vec<(u32, String)> {
+        let count = unsafe { libc::proc_listallpids(std::ptr::null_mut(), 0) };
+        if count <= 0 {
+            return Vec::new();
+        }
+        let mut pids = vec![0 as libc::pid_t; count as usize + 64];
+        let bytes = (pids.len() * size_of::<libc::pid_t>()) as c_int;
+        let found = unsafe { libc::proc_listallpids(pids.as_mut_ptr() as *mut c_void, bytes) };
+        pids.truncate(found.max(0) as usize);
+        pids.into_iter().filter(|&pid| pid > 0).map(|pid| (pid as u32, name(pid))).collect()
+    }
+
+    fn name(pid: libc::pid_t) -> String {
+        let mut buffer = vec![0 as c_char; NAME_MAX];
+        let length = unsafe { libc::proc_name(pid, buffer.as_mut_ptr() as *mut c_void, buffer.len() as u32) };
+        if length <= 0 {
+            return String::new();
+        }
+        unsafe { CStr::from_ptr(buffer.as_ptr()) }.to_string_lossy().into_owned()
+    }
+
+    pub fn exe_path(id: u32) -> Option<PathBuf> {
+        let mut buffer = vec![0 as c_char; PATH_MAX];
+        let length = unsafe { libc::proc_pidpath(id as c_int, buffer.as_mut_ptr() as *mut c_void, buffer.len() as u32) };
+        (length > 0).then(|| PathBuf::from(unsafe { CStr::from_ptr(buffer.as_ptr()) }.to_string_lossy().into_owned()))
+    }
+
+    pub fn terminate(id: u32) -> io::Result<()> {
+        if unsafe { libc::kill(id as libc::pid_t, libc::SIGTERM) } == 0 { Ok(()) } else { Err(io::Error::last_os_error()) }
+    }
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 mod platform {
     use std::io;
     use std::path::PathBuf;

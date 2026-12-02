@@ -44,6 +44,12 @@
     onOpenSettings,
     onPowerButton,
     onSteamDownloads,
+    onSwitchConversion,
+    getSwitchSetup,
+    setSwitchPath,
+    chooseSwitchPath,
+    convertSwitchGame,
+    cancelSwitchConversion,
     onSteamInstallWindow,
     onUpdateProgress,
     openGameBarSettings,
@@ -85,7 +91,7 @@
   import { settingsRows, type SettingsRow, type SteamKeyState } from "$lib/settings";
   import { playSound, soundFor } from "$lib/sounds";
   import { FIRST_KEY, keyAt, matchesSearch, moveOnKeyboard, typeKey, type KeyPosition } from "$lib/search";
-  import { applyDownloads } from "$lib/downloads";
+  import { applyConversion, applyDownloads } from "$lib/downloads";
   import { countLabel, isSecret, orderAchievements } from "$lib/achievements";
   import { POWER_CHOICES, confirmationOf, type PowerChoice } from "$lib/power";
   import { currentOutputLabel, markCurrent, outputTitle } from "$lib/audio";
@@ -106,6 +112,9 @@
     Preferences,
     Toggle,
     UpdateStatus,
+    SwitchSetup,
+    SwitchPath,
+    ConversionNews,
   } from "$lib/types";
   import {
     FIRST_DETAIL_SPOT,
@@ -212,6 +221,7 @@
   let menuIndex = $state(0);
 
   let preferences = $state<Preferences | null>(null);
+  let switchSetup = $state<SwitchSetup | null>(null);
   let settingsIndex = $state(0);
   let settingsNote = $state<string | null>(null);
   let capturingShortcut = $state(false);
@@ -615,7 +625,13 @@
       return;
     }
     if (action === "play") {
-      if (!game.installed) {
+      if (game.store === "switch" && !game.installed) {
+        if (game.download?.kind === "convert") {
+          showNotice(`${game.name} is converting. Open More to stop it.`);
+        } else {
+          startConversion(game);
+        }
+      } else if (!game.installed) {
         openInstall(game);
       } else if (game.download?.kind === "install") {
         showNotice(`${game.name} is still downloading in Steam.`);
@@ -737,6 +753,66 @@
     } catch (error) {
       settingsNote = `Couldn't read your settings: ${error}`;
     }
+    try {
+      switchSetup = await getSwitchSetup();
+    } catch {
+      switchSetup = null;
+    }
+  };
+
+  const changeSwitchPath = async (which: SwitchPath) => {
+    const current = switchSetup?.[which] ?? undefined;
+    try {
+      const chosen = await chooseSwitchPath(which, current ?? undefined);
+      if (chosen === null) {
+        return;
+      }
+      switchSetup = await setSwitchPath(which, chosen);
+      settingsNote = null;
+      refreshLibrary();
+    } catch (error) {
+      settingsNote = `Couldn't change this folder: ${error}`;
+    }
+  };
+
+  const startConversion = async (game: Game) => {
+    launchError = null;
+    try {
+      await convertSwitchGame(game);
+      showNotice(`Converting ${game.name}. The first time takes 30 to 60 minutes: play something else meanwhile.`);
+    } catch (error) {
+      launchError = `Couldn't convert ${game.name}: ${error}`;
+    }
+  };
+
+  const stopConversion = async () => {
+    try {
+      await cancelSwitchConversion();
+    } catch (error) {
+      launchError = `Couldn't stop the conversion: ${error}`;
+    }
+  };
+
+  const conversionNews = (news: ConversionNews) => {
+    if (library.status !== "ready") {
+      return;
+    }
+    if (news.state === "running") {
+      library = { status: "ready", games: applyConversion(library.games, news) };
+      return;
+    }
+    library = { status: "ready", games: applyConversion(library.games, null) };
+    if (news.state === "done") {
+      showNotice(`${news.name} is ready to play.`);
+      if (detailGame?.id === news.dumpId) {
+        closeDetail();
+      }
+    } else if (news.state === "cancelled") {
+      showNotice(`Stopped converting ${news.name}.`);
+    } else {
+      launchError = `Couldn't convert ${news.name}: ${news.message ?? "nxnative stopped."}`;
+    }
+    refreshLibrary();
   };
 
   const lookForUpdate = async () => {
@@ -819,7 +895,7 @@
   const psnState = $derived(connectionState(psnResult));
 
   const rows = $derived<SettingsRow[]>(
-    preferences ? settingsRows(preferences, steamKeyState, update, capturingShortcut, psnState) : [],
+    preferences ? settingsRows(preferences, steamKeyState, update, capturingShortcut, psnState, switchSetup) : [],
   );
 
   const saveShortcut = async (shortcut: string | null) => {
@@ -859,7 +935,9 @@
   const activateSetting = (row: SettingsRow) => {
     const wasCapturing = capturingShortcut;
     capturingShortcut = false;
-    if (row.kind === "action" && row.action === "quick-menu-shortcut") {
+    if (row.kind === "path") {
+      changeSwitchPath(row.path);
+    } else if (row.kind === "action" && row.action === "quick-menu-shortcut") {
       capturingShortcut = !wasCapturing;
       settingsNote = null;
     } else if (row.kind === "toggle") {
@@ -908,6 +986,18 @@
               run: () => {
                 closeMenu();
                 openAchievements(game);
+              },
+            },
+          ]
+        : []),
+      ...(game.download?.kind === "convert"
+        ? [
+            {
+              id: "cancel-conversion",
+              label: "Stop converting",
+              run: () => {
+                closeMenu();
+                stopConversion();
               },
             },
           ]
@@ -1519,7 +1609,7 @@
       return [
         { action: "navigate", label: "Navigate" },
         ...(row && !(row.kind === "action" && row.inert)
-          ? [{ action: "confirm" as const, label: row.kind === "toggle" ? "Turn on or off" : row.action === "update" ? (row.value ?? "Select") : "Select" }]
+          ? [{ action: "confirm" as const, label: row.kind === "toggle" ? "Turn on or off" : row.kind === "path" ? row.value : row.action === "update" ? (row.value ?? "Select") : "Select" }]
           : []),
         { action: "back", label: "Back" },
       ];
@@ -1596,6 +1686,8 @@
     }, UPDATE_CHECK_MS);
 
     const stopDualSense = watchDualSense(updateDualSense);
+
+    const stopConversions = onSwitchConversion(conversionNews);
 
     const stopDownloads = onSteamDownloads((downloads) => {
       if (waitingInstall && downloads[waitingInstall.id]) {
@@ -1678,6 +1770,7 @@
       stopPowerButton.then((stop) => stop());
       stopOpenSettings.then((stop) => stop());
       stopDownloads.then((stop) => stop());
+      stopConversions.then((stop) => stop());
       stopDualSense.then((stop) => stop());
       stopInstallWindow.then((stop) => stop());
       clearTimeout(launchTimer);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sectionsOf, settingsRows, type SettingsRow } from "./settings";
+import { sectionsOf, settingsRows, switchRows, type SettingsRow } from "./settings";
 import type { Preferences, UpdateStatus } from "./types";
 
 const preferences: Preferences = {
@@ -116,5 +116,36 @@ describe("Quick Menu shortcut row", () => {
     const row = shortcutRow({ quickMenuShortcut: "F10" }, true);
     expect(row.value).toBe("Press keys…");
     expect(row.description).toContain("Esc");
+  });
+});
+
+describe("switchRows", () => {
+  const setup = {
+    available: true,
+    gamesDir: "/Users/me/Games/Switch",
+    dumpsDir: "/Users/me/Games/Switch/Dumps",
+    keysFile: "/Users/me/.switch/prod.keys",
+    engineDir: null,
+    engineFound: false,
+    keysFound: true,
+    converting: null,
+  };
+
+  it("shows nothing where Switch games can't run", () => {
+    expect(switchRows({ ...setup, available: false })).toEqual([]);
+    expect(switchRows(null)).toEqual([]);
+  });
+
+  it("points out what is missing to convert games", () => {
+    const rows = switchRows(setup);
+    expect(rows.map((row) => row.id)).toEqual(["switch-games", "switch-dumps", "switch-keys", "switch-engine"]);
+    const engine = rows[3];
+    expect(engine.kind === "path" && engine.highlight).toBe(true);
+    expect(rows[0].description).toContain("~/Games/Switch");
+  });
+
+  it("puts the Switch section before About", () => {
+    const sections = sectionsOf(settingsRows(preferences, "missing", upToDate, false, "missing", setup)).map((group) => group.section);
+    expect(sections.slice(-2)).toEqual(["Switch", "About"]);
   });
 });
