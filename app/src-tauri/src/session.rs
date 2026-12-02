@@ -73,6 +73,10 @@ pub fn focus_game(game_id: &str) -> bool {
     focus::bring_to_front(&process_ids)
 }
 
+pub fn process_ids(game_id: &str) -> Vec<u32> {
+    install_dir(game_id).map(|dir| game_processes(&dir).iter().map(|process| process.id).collect()).unwrap_or_default()
+}
+
 fn game_processes(install_dir: &Path) -> Vec<Process> {
     process::running().into_iter().filter(|process| is_inside(&process.exe, install_dir)).collect()
 }

@@ -112,10 +112,42 @@ pub fn close(app: &AppHandle) {
 fn toggle(app: &AppHandle) {
     if app.get_webview_window(LABEL).is_some() {
         close(app);
+        give_back_to_game(app);
     } else {
         open(app);
     }
 }
+
+/// Windows hands the focus back to the game when the panel goes. On macOS the
+/// panel made Lounge the active app, and it stays so with no window left: the
+/// game would wait for a click before it takes the controller again. So Lounge
+/// activates the game itself, which an active app may do, and hides.
+#[cfg(target_os = "macos")]
+pub fn give_back_to_game(app: &AppHandle) {
+    let Some(current) = session::current(app) else {
+        return;
+    };
+    // nxnative's launcher starts the game's host as a second process: the one
+    // started last is the game, so it is activated last and keeps the focus.
+    let mut process_ids = session::process_ids(&current.game_id);
+    process_ids.sort_unstable();
+    let _ = app.run_on_main_thread(move || {
+        use objc2::MainThreadMarker;
+        use objc2_app_kit::{NSApplication, NSApplicationActivationOptions, NSRunningApplication};
+
+        for id in process_ids {
+            if let Some(game) = NSRunningApplication::runningApplicationWithProcessIdentifier(id as libc::pid_t) {
+                game.activateWithOptions(NSApplicationActivationOptions::empty());
+            }
+        }
+        if let Some(main_thread) = MainThreadMarker::new() {
+            NSApplication::sharedApplication(main_thread).hide(None);
+        }
+    });
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn give_back_to_game(_app: &AppHandle) {}
 
 fn open(app: &AppHandle) {
     let monitor = app.primary_monitor().ok().flatten();
