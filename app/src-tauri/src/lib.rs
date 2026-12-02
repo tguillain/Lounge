@@ -11,6 +11,7 @@ mod friends;
 mod game;
 mod history;
 mod lightbar;
+mod nx_settings;
 mod logo;
 mod owned;
 mod pad;
@@ -234,6 +235,40 @@ fn convert_switch_game(app: tauri::AppHandle, dump_id: String) -> Result<(), Str
 #[tauri::command]
 fn cancel_switch_conversion() -> Result<(), String> {
     convert::cancel()
+}
+
+fn switch_app(game_id: &str) -> Result<switch::App, String> {
+    switch::app(game_id).ok_or_else(|| "Lounge couldn't find this game's app any more.".to_string())
+}
+
+#[tauri::command]
+async fn get_switch_game_settings(game_id: String) -> Result<Vec<nx_settings::Setting>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let app = switch_app(&game_id)?;
+        Ok(nx_settings::load(&app.path, &app.bundle_id))
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn set_switch_game_setting(game_id: String, env: String, value: String) -> Result<Vec<nx_settings::Setting>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let app = switch_app(&game_id)?;
+        nx_settings::choose(&app.path, &app.bundle_id, &env, &value)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn reset_switch_game_settings(game_id: String) -> Result<Vec<nx_settings::Setting>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let app = switch_app(&game_id)?;
+        Ok(nx_settings::reset(&app.path, &app.bundle_id))
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 fn store_cache_dir(app: &tauri::AppHandle) -> Option<PathBuf> {
@@ -659,7 +694,10 @@ pub fn run() {
             set_switch_path,
             open_switch_folder,
             convert_switch_game,
-            cancel_switch_conversion
+            cancel_switch_conversion,
+            get_switch_game_settings,
+            set_switch_game_setting,
+            reset_switch_game_settings
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");

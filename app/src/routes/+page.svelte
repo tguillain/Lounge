@@ -2,6 +2,8 @@
   import { onMount } from "svelte";
   import { SvelteMap, SvelteSet } from "svelte/reactivity";
   import AchievementsView from "$lib/components/AchievementsView.svelte";
+  import GameSettingsSheet from "$lib/components/GameSettingsSheet.svelte";
+  import { settingsLines, stepValue } from "$lib/game-settings";
   import GameDetail from "$lib/components/GameDetail.svelte";
   import ScreenshotViewer from "$lib/components/ScreenshotViewer.svelte";
   import BatteryIndicator from "$lib/components/BatteryIndicator.svelte";
@@ -45,6 +47,9 @@
     onPowerButton,
     onSteamDownloads,
     onSwitchConversion,
+    getSwitchGameSettings,
+    setSwitchGameSetting,
+    resetSwitchGameSettings,
     getSwitchSetup,
     setSwitchPath,
     chooseSwitchPath,
@@ -114,6 +119,7 @@
     UpdateStatus,
     SwitchSetup,
     SwitchPath,
+    GameSetting,
     ConversionNews,
   } from "$lib/types";
   import {
@@ -218,6 +224,12 @@
   let outputs = $state<AudioOutput[] | null>(null);
 
   let menuGame = $state<Game | null>(null);
+  let settingsGame = $state<Game | null>(null);
+  let gameSettings = $state<GameSetting[] | null>(null);
+  let gameSettingsAll = $state(false);
+  let gameSettingsIndex = $state(0);
+  let gameSettingsNote = $state<string | null>(null);
+  const gameSettingLines = $derived(gameSettings ? settingsLines(gameSettings, gameSettingsAll) : null);
   let menuIndex = $state(0);
 
   let preferences = $state<Preferences | null>(null);
@@ -544,6 +556,86 @@
     menuGame = null;
   };
 
+  const openGameSettings = async (game: Game) => {
+    settingsGame = game;
+    gameSettings = null;
+    gameSettingsAll = false;
+    gameSettingsIndex = 0;
+    gameSettingsNote = null;
+    try {
+      const loaded = await getSwitchGameSettings(game);
+      if (settingsGame?.id === game.id) {
+        gameSettings = loaded;
+      }
+    } catch (error) {
+      gameSettings = [];
+      gameSettingsNote = `Couldn't read this game's settings: ${error}`;
+    }
+  };
+
+  const closeGameSettings = () => {
+    settingsGame = null;
+    gameSettings = null;
+  };
+
+  const saveGameSettings = async (save: () => Promise<GameSetting[]>) => {
+    try {
+      gameSettings = await save();
+      gameSettingsNote = null;
+      gameSettingsIndex = Math.min(gameSettingsIndex, Math.max(0, (gameSettingLines?.length ?? 1) - 1));
+    } catch (error) {
+      gameSettingsNote = `Couldn't save this setting: ${error}`;
+    }
+  };
+
+  const stepGameSetting = (index: number, direction: -1 | 1) => {
+    const game = settingsGame;
+    const line = gameSettingLines?.[index];
+    if (!game || line?.kind !== "setting") {
+      return;
+    }
+    const value = stepValue(line.setting, direction);
+    if (value === line.setting.value) {
+      return;
+    }
+    feedback();
+    gameSettings = (gameSettings ?? []).map((setting) => (setting.env === line.setting.env ? { ...setting, value } : setting));
+    saveGameSettings(() => setSwitchGameSetting(game, line.setting.env, value));
+  };
+
+  const activateGameSettingLine = (index: number) => {
+    const game = settingsGame;
+    const line = gameSettingLines?.[index];
+    gameSettingsIndex = index;
+    if (!game || !line) {
+      return;
+    }
+    if (line.kind === "setting") {
+      stepGameSetting(index, 1);
+    } else if (line.kind === "more") {
+      gameSettingsAll = true;
+    } else {
+      saveGameSettings(() => resetSwitchGameSettings(game));
+    }
+  };
+
+  const runGameSettingsAction = (action: PadAction) => {
+    const count = gameSettingLines?.length ?? 0;
+    if ((action === "up" || action === "down") && count > 0) {
+      const next = Math.max(0, Math.min(count - 1, gameSettingsIndex + (action === "down" ? 1 : -1)));
+      if (next !== gameSettingsIndex) {
+        gameSettingsIndex = next;
+        feedback();
+      }
+    } else if (action === "left" || action === "right") {
+      stepGameSetting(gameSettingsIndex, action === "right" ? 1 : -1);
+    } else if (action === "confirm") {
+      activateGameSettingLine(gameSettingsIndex);
+    } else if (action === "back" || action === "options" || action === "menu") {
+      closeGameSettings();
+    }
+  };
+
   const openMenu = (game: Game | null) => {
     if (game) {
       menuIndex = 0;
@@ -614,6 +706,7 @@
     detailGame
       ? detailActions({
           achievements: detailGame.store === "steam" && achievementsOf(detailGame)?.status !== "none",
+          settings: detailGame.store === "switch" && detailGame.installed,
           folder: detailGame.installed && shownDetails.status === "ready" && shownDetails.installDir !== null,
         })
       : [],
@@ -640,6 +733,8 @@
       }
     } else if (action === "achievements") {
       openAchievements(game);
+    } else if (action === "settings") {
+      openGameSettings(game);
     } else if (action === "folder") {
       openGameFolder(game).catch((error) => (launchError = `Couldn't open the game's folder: ${error}`));
     } else {
@@ -998,6 +1093,18 @@
               run: () => {
                 closeMenu();
                 stopConversion();
+              },
+            },
+          ]
+        : []),
+      ...(game.store === "switch" && game.installed
+        ? [
+            {
+              id: "game-settings",
+              label: "Game settings",
+              run: () => {
+                closeMenu();
+                openGameSettings(game);
               },
             },
           ]
@@ -1412,6 +1519,10 @@
       }
       return;
     }
+    if (settingsGame) {
+      runGameSettingsAction(action);
+      return;
+    }
     if (menuGame) {
       runMenuAction(action);
       return;
@@ -1456,6 +1567,7 @@
   const openLayers = () =>
     (view === "settings" || view === "achievements" ? 1 : 0) +
     (menuGame ? 1 : 0) +
+    (settingsGame ? 1 : 0) +
     (powerOpen ? 1 : 0) +
     (keyDialogOpen ? 1 : 0) +
     (searchOpen ? 1 : 0) +
@@ -2081,6 +2193,20 @@
       onForget={network === "steam" ? forgetKey : forgetPsn}
       onOpenPage={(page) => (page === "key" ? openSteamApiKeyPage() : openPsnPage(page))}
       onClose={() => (connectDialog = null)}
+    />
+  {/if}
+
+  {#if settingsGame}
+    <GameSettingsSheet
+      title={settingsGame.name}
+      lines={gameSettingLines}
+      focusedIndex={gameSettingsIndex}
+      mode={inputMode}
+      note={gameSettingsNote}
+      onFocus={(index) => (gameSettingsIndex = index)}
+      onActivate={activateGameSettingLine}
+      onStep={stepGameSetting}
+      onClose={closeGameSettings}
     />
   {/if}
 

@@ -1,6 +1,6 @@
 import type { Friend, Game, GameDetails, Picture, StoreInfo } from "./types";
 
-export type DetailAction = "play" | "achievements" | "folder" | "options";
+export type DetailAction = "play" | "achievements" | "settings" | "folder" | "options";
 
 export type DetailSpot = { row: "actions" | "pictures"; index: number };
 
@@ -8,9 +8,10 @@ export const FIRST_DETAIL_SPOT: DetailSpot = { row: "actions", index: 0 };
 
 const MAX_GENRES = 3;
 
-export const detailActions = (options: { achievements: boolean; folder: boolean }): DetailAction[] => [
+export const detailActions = (options: { achievements: boolean; folder: boolean; settings?: boolean }): DetailAction[] => [
   "play",
   ...(options.achievements ? (["achievements"] as const) : []),
+  ...(options.settings ? (["settings"] as const) : []),
   ...(options.folder ? (["folder"] as const) : []),
   "options",
 ];
