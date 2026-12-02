@@ -51,6 +51,7 @@
     getSwitchGameSettings,
     getControllers,
     startPhonePads,
+    switchGameTakesPhones,
     onControllersChanged,
     onControllerPressed,
     setSwitchGameSetting,
@@ -599,12 +600,20 @@
       phoneLink = undefined;
       return;
     }
-    if (typeof phoneLink !== "object" || phoneLink === null) {
-      phoneLink = null;
-      startPhonePads()
-        .then((link) => (phoneLink = link))
-        .catch((error) => (phoneLink = String(error)));
-    }
+    phoneLink = undefined;
+    switchGameTakesPhones(game)
+      .then((takes) => {
+        if (!takes || playersGame?.id !== game.id) {
+          return;
+        }
+        phoneLink = null;
+        return startPhonePads().then((link) => {
+          if (playersGame?.id === game.id) {
+            phoneLink = link;
+          }
+        });
+      })
+      .catch((error) => (phoneLink = String(error)));
     try {
       const settings = await getSwitchGameSettings(game);
       if (playersGame?.id === game.id) {

@@ -357,6 +357,13 @@ fn get_controller_battery(controllers: tauri::State<'_, controllers::Controllers
 }
 
 #[tauri::command]
+async fn switch_game_takes_phones(game_id: String) -> bool {
+    tauri::async_runtime::spawn_blocking(move || switch::app(&game_id).is_some_and(|app| switch::takes_remote_pads(&app.path)))
+        .await
+        .unwrap_or(false)
+}
+
+#[tauri::command]
 async fn start_phone_pads(app: tauri::AppHandle) -> Result<phone_pads::PhoneLink, String> {
     tauri::async_runtime::spawn_blocking(move || phone_pads::start(&app)).await.map_err(|error| error.to_string())?
 }
@@ -679,6 +686,7 @@ pub fn run() {
             get_controller_battery,
             get_controllers,
             start_phone_pads,
+            switch_game_takes_phones,
             get_controller_family,
             open_game_bar_settings,
             is_dualsense_read_by_lounge,

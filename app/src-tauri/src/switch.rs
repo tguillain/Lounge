@@ -7,7 +7,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::{OnceLock, RwLock};
+use std::sync::{Mutex, OnceLock, RwLock};
 
 use serde::Serialize;
 
@@ -131,6 +131,32 @@ pub fn launch(game_id: &str, remote_pads: Option<&Path>) -> Result<(), String> {
         .status()
         .map_err(|error| error.to_string())?;
     if status.success() { Ok(()) } else { Err(format!("macOS couldn't open {}", path.display())) }
+}
+
+/// Whether the game's engine takes remote controllers (nxnative's
+/// DM_REMOTE_PADS), which phones need: an engine built without it never names
+/// the variable. Read once per build of the app.
+pub fn takes_remote_pads(app: &Path) -> bool {
+    static SEEN: Mutex<Vec<(PathBuf, std::time::SystemTime, bool)>> = Mutex::new(Vec::new());
+    let engine = app.join(ENGINE);
+    let Ok(modified) = fs::metadata(&engine).and_then(|meta| meta.modified()) else {
+        return false;
+    };
+    let mut seen = SEEN.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    if let Some((_, _, takes)) = seen.iter().find(|(path, when, _)| *path == engine && *when == modified) {
+        return *takes;
+    }
+    let takes = fs::read(&engine).is_ok_and(|bytes| names(&bytes, REMOTE_PADS_VARIABLE));
+    seen.retain(|(path, _, _)| *path != engine);
+    seen.push((engine, modified, takes));
+    takes
+}
+
+const ENGINE: &str = "Contents/MacOS/dmhost";
+const REMOTE_PADS_VARIABLE: &[u8] = b"DM_REMOTE_PADS";
+
+pub fn names(bytes: &[u8], word: &[u8]) -> bool {
+    !word.is_empty() && bytes.windows(word.len()).any(|window| window == word)
 }
 
 pub fn app(game_id: &str) -> Option<App> {
@@ -395,6 +421,21 @@ mod tests {
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].id, "switch:0100000000010000");
         assert_eq!(found[0].name, "Super Mario Odyssey");
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn tells_an_engine_that_takes_phones() {
+        let dir = temp_dir("engine");
+        let app = dir.join("Game.app");
+        fs::create_dir_all(app.join("Contents/MacOS")).unwrap();
+        assert!(!takes_remote_pads(&app), "no engine");
+        fs::write(app.join(ENGINE), b"\0\0DM_PAD_MERGE\0DM_LAUNCHER\0").unwrap();
+        assert!(!takes_remote_pads(&app));
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        fs::write(app.join(ENGINE), b"\0DM_PAD_MERGE\0DM_REMOTE_PADS\0").unwrap();
+        assert!(takes_remote_pads(&app), "read again once the engine changed");
+        assert!(!names(b"DM_REMOTE_PAD", b"DM_REMOTE_PADS"));
         let _ = fs::remove_dir_all(dir);
     }
 

@@ -577,3 +577,7 @@ export const onControllerPressed = async (handle: (id: string) => void): Promise
 
 /** Starts the page phones open as controllers, and gives its address and QR code. */
 export const startPhonePads = async (): Promise<PhoneLink> => invoke<PhoneLink>("start_phone_pads");
+
+/** Whether this Switch game's engine takes phones as controllers (a game converted with an nxnative that has remote controllers). */
+export const switchGameTakesPhones = async (game: Game): Promise<boolean> =>
+  runsInTauri ? invoke<boolean>("switch_game_takes_phones", { gameId: game.id }) : false;
