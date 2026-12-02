@@ -176,3 +176,21 @@ export type ConversionNews = ConversionProgress & {
   message: string | null;
   gameId: string | null;
 };
+
+export type GameSetting = {
+  env: string;
+  kind: "choice" | "range" | "toggle";
+  section: string;
+  label: string;
+  note: string;
+  defaultValue: string;
+  options: [string, string][];
+  min: number | null;
+  max: number | null;
+  step: number | null;
+  on: string | null;
+  off: string | null;
+  level: string | null;
+  needs: string | null;
+  value: string;
+};

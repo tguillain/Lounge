@@ -6,7 +6,7 @@ import type { PadAction } from "./input/gamepad-mapping";
 import { hueOf } from "./format";
 import { previewAchievements, previewLibrary, previewOwned, previewSessions } from "./preview-library";
 import type { Downloads } from "./downloads";
-import type { ConversionNews, SwitchPath, SwitchSetup } from "./types";
+import type { ConversionNews, GameSetting, SwitchPath, SwitchSetup } from "./types";
 import type { AchievementsResult, AudioOutput, AvailableUpdate, Battery, Friend, FriendsResult, Game, InstallWindowNews, OwnedResult, PlaySession, Preferences, SteamLibrary, Session, Toggle, Volume, GameDetails, Picture } from "./types";
 
 const runsInTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -553,3 +553,12 @@ export const onSwitchConversion = async (handle: (news: ConversionNews) => void)
   }
   return listen<ConversionNews>("switch-conversion", (event) => handle(event.payload));
 };
+
+export const getSwitchGameSettings = async (game: Game): Promise<GameSetting[]> =>
+  runsInTauri ? invoke<GameSetting[]>("get_switch_game_settings", { gameId: game.id }) : [];
+
+export const setSwitchGameSetting = async (game: Game, env: string, value: string): Promise<GameSetting[]> =>
+  invoke<GameSetting[]>("set_switch_game_setting", { gameId: game.id, env, value });
+
+export const resetSwitchGameSettings = async (game: Game): Promise<GameSetting[]> =>
+  invoke<GameSetting[]>("reset_switch_game_settings", { gameId: game.id });

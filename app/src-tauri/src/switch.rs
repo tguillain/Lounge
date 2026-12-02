@@ -38,6 +38,7 @@ pub struct App {
     pub name: String,
     pub path: PathBuf,
     pub icon: Option<PathBuf>,
+    pub bundle_id: String,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -111,9 +112,22 @@ pub fn dump(dump_id: &str) -> Option<Dump> {
     dumps(&config.dumps_dir).into_iter().find(|dump| dump.id == dump_id)
 }
 
+/// Lounge shows the game's settings itself, so the game starts straight away
+/// without nxnative's settings window (DM_LAUNCHER=0); the choices saved in
+/// Lounge apply all the same.
 pub fn launch(game_id: &str) -> Result<(), String> {
     let path = app_path(game_id).ok_or("Lounge couldn't find this game's app any more.")?;
-    open_app(&path)
+    let status = Command::new("/usr/bin/open")
+        .args(["--env", "DM_LAUNCHER=0"])
+        .arg(&path)
+        .status()
+        .map_err(|error| error.to_string())?;
+    if status.success() { Ok(()) } else { Err(format!("macOS couldn't open {}", path.display())) }
+}
+
+pub fn app(game_id: &str) -> Option<App> {
+    let config = config()?;
+    apps(&config.games_dir).into_iter().find(|app| app.id == game_id)
 }
 
 /// Opening an app that already runs brings it to the front, which is how the
@@ -157,7 +171,7 @@ fn read_app(path: &Path) -> Option<App> {
         let file = if Path::new(&file).extension().is_some() { file } else { format!("{file}.icns") };
         path.join("Contents/Resources").join(file)
     });
-    Some(App { id: game_id_of(&bundle_id), name, path: path.to_path_buf(), icon: icon.filter(|icon| icon.is_file()) })
+    Some(App { id: game_id_of(&bundle_id), name, path: path.to_path_buf(), icon: icon.filter(|icon| icon.is_file()), bundle_id })
 }
 
 /// org.nxnative.0100abc… becomes switch:0100ABC…, the title ID the saves use.
