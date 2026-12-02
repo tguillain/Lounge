@@ -129,6 +129,7 @@ fn open(app: &AppHandle) {
             placement(position.x, position.y, size.width, size.height)
         },
     );
+    crate::window::become_overlay(app);
     let built = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("quick-menu".into()))
         .title("Lounge")
         .additional_browser_args(crate::window::BROWSER_ARGS)
@@ -143,9 +144,40 @@ fn open(app: &AppHandle) {
         .focused(true)
         .build();
     if let Ok(window) = built {
+        float_over_full_screen(&window);
         let _ = window.set_focus();
     }
 }
+
+/// A game in full screen has a Space of its own, where a window of another
+/// app never shows, and macOS no longer lets an app in the background come to
+/// the front. So the panel joins every Space, full-screen ones included, sits
+/// above the game and shows without Lounge becoming the active app (which
+/// also takes Lounge being an overlay app then: see window::become_overlay).
+#[cfg(target_os = "macos")]
+fn float_over_full_screen(window: &tauri::WebviewWindow) {
+    use objc2_app_kit::{NSWindow, NSWindowCollectionBehavior};
+
+    const STATUS_WINDOW_LEVEL: isize = 25;
+    let panel = window.clone();
+    let _ = window.run_on_main_thread(move || {
+        let Ok(pointer) = panel.ns_window() else {
+            return;
+        };
+        let ns_window = unsafe { &*(pointer as *const NSWindow) };
+        ns_window.setCollectionBehavior(
+            NSWindowCollectionBehavior::CanJoinAllSpaces
+                | NSWindowCollectionBehavior::FullScreenAuxiliary
+                | NSWindowCollectionBehavior::Stationary
+                | NSWindowCollectionBehavior::IgnoresCycle,
+        );
+        ns_window.setLevel(STATUS_WINDOW_LEVEL);
+        ns_window.orderFrontRegardless();
+    });
+}
+
+#[cfg(not(target_os = "macos"))]
+fn float_over_full_screen(_window: &tauri::WebviewWindow) {}
 
 fn action_name(button: PadButton) -> &'static str {
     match button {

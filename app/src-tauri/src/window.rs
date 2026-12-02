@@ -47,7 +47,27 @@ pub fn close_for_game(app: &AppHandle) {
     let _ = window.destroy();
 }
 
+/// macOS shows a window over another app's full-screen game only when its app
+/// has no Dock icon. Lounge's own window is closed during a game, so it takes
+/// that role for the Quick Menu and comes back to the Dock with its window.
+#[cfg(target_os = "macos")]
+pub fn become_overlay(app: &AppHandle) {
+    let _ = app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn become_overlay(_app: &AppHandle) {}
+
+#[cfg(target_os = "macos")]
+fn become_app(app: &AppHandle) {
+    let _ = app.set_activation_policy(tauri::ActivationPolicy::Regular);
+}
+
+#[cfg(not(target_os = "macos"))]
+fn become_app(_app: &AppHandle) {}
+
 pub fn open_main(app: &AppHandle) {
+    become_app(app);
     if let Some(window) = app.get_webview_window(MAIN_LABEL) {
         let _ = window.unminimize();
         let _ = window.show();
