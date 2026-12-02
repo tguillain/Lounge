@@ -482,6 +482,11 @@ async fn focus_running_game(app: &tauri::AppHandle) {
 
 #[tauri::command]
 async fn quick_menu_resume(app: tauri::AppHandle) {
+    if cfg!(target_os = "macos") {
+        quick_menu::close(&app);
+        quick_menu::give_back_to_game(&app);
+        return;
+    }
     focus_running_game(&app).await;
     quick_menu::close(&app);
 }
