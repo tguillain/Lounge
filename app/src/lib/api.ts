@@ -6,7 +6,7 @@ import type { PadAction } from "./input/gamepad-mapping";
 import { hueOf } from "./format";
 import { previewAchievements, previewLibrary, previewOwned, previewSessions } from "./preview-library";
 import type { Downloads } from "./downloads";
-import type { ConversionNews, GameSetting, SwitchPath, SwitchSetup } from "./types";
+import type { Controller, ConversionNews, GameSetting, SwitchPath, SwitchSetup } from "./types";
 import type { AchievementsResult, AudioOutput, AvailableUpdate, Battery, Friend, FriendsResult, Game, InstallWindowNews, OwnedResult, PlaySession, Preferences, SteamLibrary, Session, Toggle, Volume, GameDetails, Picture } from "./types";
 
 const runsInTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -239,14 +239,16 @@ export const onControllerAction = async (handle: (action: PadAction) => void): P
   return getCurrentWebviewWindow().listen<PadAction>("pad-action", (event) => handle(event.payload));
 };
 
-export type DualSenseUpdate = { readByLounge?: boolean; held?: PadAction[] };
+export type DualSenseUpdate = { readByLounge?: boolean; held?: { id: string; actions: PadAction[] } };
 
 export const watchDualSense = async (handle: (update: DualSenseUpdate) => void): Promise<() => void> => {
   if (!runsInTauri) {
     return () => {};
   }
   const stopConnected = await listen<boolean>("dualsense-connected", (event) => handle({ readByLounge: event.payload }));
-  const stopHeld = await getCurrentWebviewWindow().listen<PadAction[]>("dualsense-held", (event) => handle({ held: event.payload }));
+  const stopHeld = await getCurrentWebviewWindow().listen<{ id: string; actions: PadAction[] }>("dualsense-held", (event) =>
+    handle({ held: event.payload }),
+  );
   handle({ readByLounge: await invoke<boolean>("is_dualsense_read_by_lounge") });
   return () => {
     stopConnected();
@@ -562,3 +564,13 @@ export const setSwitchGameSetting = async (game: Game, env: string, value: strin
 
 export const resetSwitchGameSettings = async (game: Game): Promise<GameSetting[]> =>
   invoke<GameSetting[]>("reset_switch_game_settings", { gameId: game.id });
+
+export const getControllers = async (): Promise<Controller[]> => (runsInTauri ? invoke<Controller[]>("get_controllers") : []);
+
+/** The controllers connected, whenever one comes or goes or its battery changes. */
+export const onControllersChanged = async (handle: (controllers: Controller[]) => void): Promise<() => void> =>
+  runsInTauri ? listen<Controller[]>("controllers-changed", (event) => handle(event.payload)) : () => {};
+
+/** A button pressed on a controller, so its card can light up. */
+export const onControllerPressed = async (handle: (id: string) => void): Promise<() => void> =>
+  runsInTauri ? listen<string>("controller-pressed", (event) => handle(event.payload)) : () => {};

@@ -14,6 +14,8 @@ const VALID_FLAG1: usize = 1;
 const MOTOR_RIGHT: usize = 2;
 const VALID_FLAG2: usize = 38;
 const LIGHTBAR_SETUP: usize = 41;
+const LED_BRIGHTNESS: usize = 42;
+const PLAYER_LEDS: usize = 43;
 const LIGHTBAR_RED: usize = 44;
 
 const COMPATIBLE_VIBRATION: u8 = 0x01;
@@ -26,6 +28,12 @@ const UPDATE_VERSION_OFFSET: usize = 44;
 /// one; Linux's driver switches at the same version.
 const VIBRATION_V2_SINCE: u16 = 0x0215;
 const LIGHTBAR_CONTROL: u8 = 0x04;
+const PLAYER_LEDS_CONTROL: u8 = 0x10;
+const PLAYER_LEDS_INSTANT: u8 = 0x20;
+const LED_BRIGHTNESS_HIGH: u8 = 0x00;
+/// The five white lights under the touchpad, as a PS5 lights them for
+/// players 1 to 4 (one in the middle, then two, three, four), all five beyond.
+const PLAYER_PATTERNS: [u8; 5] = [0b00100, 0b01010, 0b10101, 0b11011, 0b11111];
 const RELEASE_LEDS: u8 = 0x08;
 const LIGHTBAR_SETUP_CONTROL: u8 = 0x02;
 const LIGHTBAR_LIGHT_OUT: u8 = 0x02;
@@ -63,6 +71,20 @@ pub fn lightbar([red, green, blue]: [u8; 3]) -> Common {
     let mut common = [0u8; COMMON_LENGTH];
     common[VALID_FLAG1] = LIGHTBAR_CONTROL;
     common[LIGHTBAR_RED..LIGHTBAR_RED + 3].copy_from_slice(&[red, green, blue]);
+    common
+}
+
+pub fn player_pattern(player: u8) -> u8 {
+    PLAYER_PATTERNS[usize::from(player.clamp(1, 5)) - 1]
+}
+
+/// The light bar's color (left as it is when None) and the player's number on
+/// the white lights, in one report.
+pub fn lights(color: Option<[u8; 3]>, player: u8) -> Common {
+    let mut common = color.map(lightbar).unwrap_or([0u8; COMMON_LENGTH]);
+    common[VALID_FLAG1] |= PLAYER_LEDS_CONTROL;
+    common[LED_BRIGHTNESS] = LED_BRIGHTNESS_HIGH;
+    common[PLAYER_LEDS] = player_pattern(player) | PLAYER_LEDS_INSTANT;
     common
 }
 
@@ -115,6 +137,19 @@ fn crc32(bytes: impl Iterator<Item = u8>) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lights_the_player_number_as_a_ps5_does() {
+        assert_eq!(player_pattern(1), 0b00100);
+        assert_eq!(player_pattern(2), 0b01010);
+        assert_eq!(player_pattern(4), 0b11011);
+        assert_eq!(player_pattern(9), 0b11111);
+        let common = lights(Some([1, 2, 3]), 2);
+        assert_eq!(common[VALID_FLAG1], LIGHTBAR_CONTROL | PLAYER_LEDS_CONTROL);
+        assert_eq!(common[PLAYER_LEDS], 0b01010 | PLAYER_LEDS_INSTANT);
+        assert_eq!(&common[LIGHTBAR_RED..LIGHTBAR_RED + 3], &[1, 2, 3]);
+        assert_eq!(lights(None, 1)[VALID_FLAG1], PLAYER_LEDS_CONTROL);
+    }
 
     #[test]
     fn builds_a_usb_rumble_report_for_the_weak_motor() {

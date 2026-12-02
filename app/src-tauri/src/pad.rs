@@ -1,15 +1,16 @@
+use std::collections::HashSet;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use hidapi::{BusType, HidApi, HidDevice};
+use hidapi::{BusType, DeviceInfo, HidApi, HidDevice};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
+use crate::controllers::{self, Kind};
 use crate::dualsense_output::{self, Common, Transport};
-use crate::{quick_menu, window};
+use crate::{quick_menu, session, window};
 
 const SONY_VENDOR_ID: u16 = 0x054C;
 const DUALSENSE_PRODUCT_IDS: [u16; 2] = [0x0CE6, 0x0DF2];
@@ -28,50 +29,63 @@ const CALIBRATION_FEATURE_REPORT: u8 = 0x05;
 const CALIBRATION_REPORT_LENGTH: usize = 41;
 const FULL_REPORTS_RETRY: Duration = Duration::from_secs(2);
 const BLUETOOTH_HID_SERVICE: &str = "00001124-0000-1000-8000-00805f9b34fb";
-pub const BATTERY_EVENT: &str = "controller-battery";
 pub const HELD_EVENT: &str = "dualsense-held";
 pub const CONNECTED_EVENT: &str = "dualsense-connected";
+const ID_PREFIX: &str = "dualsense:";
 
-enum PadCommand {
-    Pulse,
-    Light,
-}
-
+/// What Lounge asks of every DualSense it reads: the light bar's color, and a
+/// tick for the one that moved last.
+#[derive(Default)]
 pub struct PadControl {
-    commands: Sender<PadCommand>,
-    battery: Mutex<Option<Battery>>,
-    xbox_battery: Mutex<Option<Battery>>,
     light: Mutex<Option<[u8; 3]>>,
-    connected: AtomicBool,
+    pulses: AtomicU64,
+    last_used: Mutex<Option<String>>,
+    reading: Mutex<HashSet<String>>,
 }
 
 impl PadControl {
+    /// A haptic tick on the DualSense that moved last.
     pub fn pulse(&self) {
-        let _ = self.commands.send(PadCommand::Pulse);
+        self.pulses.fetch_add(1, Ordering::SeqCst);
     }
 
     pub fn set_light(&self, color: Option<[u8; 3]>) {
         if let Ok(mut light) = self.light.lock() {
             *light = color;
         }
-        let _ = self.commands.send(PadCommand::Light);
     }
 
     fn wanted_light(&self) -> Option<[u8; 3]> {
         self.light.lock().ok().and_then(|light| *light)
     }
 
-    /// The DualSense's battery, or else an Xbox controller's.
-    pub fn battery(&self) -> Option<Battery> {
-        let dualsense = self.battery.lock().ok().and_then(|battery| *battery);
-        dualsense.or_else(|| self.xbox_battery.lock().ok().and_then(|battery| *battery))
+    fn is_last_used(&self, id: &str) -> bool {
+        self.last_used.lock().ok().is_some_and(|last| last.as_deref() == Some(id))
     }
 
-    /// Lounge reads this DualSense itself, so the interface ignores what the
-    /// browser reports for it: over Bluetooth, the browser stops seeing it
+    fn mark_used(&self, id: &str) {
+        if let Ok(mut last) = self.last_used.lock()
+            && last.as_deref() != Some(id)
+        {
+            *last = Some(id.to_string());
+        }
+    }
+
+    /// Lounge reads the DualSenses itself, so the interface ignores what the
+    /// browser reports for them: over Bluetooth, the browser stops seeing one
     /// once it sends full reports.
     pub fn connected(&self) -> bool {
-        self.connected.load(Ordering::SeqCst)
+        self.reading.lock().ok().is_some_and(|reading| !reading.is_empty())
+    }
+
+    fn start_reading(&self, id: &str) -> bool {
+        self.reading.lock().is_ok_and(|mut reading| reading.insert(id.to_string()))
+    }
+
+    fn stop_reading(&self, id: &str) {
+        if let Ok(mut reading) = self.reading.lock() {
+            reading.remove(id);
+        }
     }
 }
 
@@ -80,6 +94,12 @@ impl PadControl {
 pub struct Battery {
     pub percent: u8,
     pub charging: bool,
+}
+
+#[derive(Serialize, Clone)]
+struct Held {
+    id: String,
+    actions: Vec<&'static str>,
 }
 
 /// How a report lays out its bytes. Windows pads every Bluetooth report to
@@ -121,16 +141,12 @@ pub enum PadButton {
 }
 
 pub fn spawn(app: AppHandle) {
-    let (sender, commands) = mpsc::channel();
-    app.manage(PadControl { commands: sender, battery: Mutex::new(None), xbox_battery: Mutex::new(None), light: Mutex::new(None), connected: AtomicBool::new(false) });
+    app.manage(PadControl::default());
     thread::spawn(move || loop {
         if let Ok(mut api) = HidApi::new() {
             loop {
-                if let Some((device, transport)) = open_dualsense(&api) {
-                    publish_connected(&app, true);
-                    read_until_disconnected(&app, &device, transport, &commands);
-                    publish_battery(&app, None);
-                    publish_connected(&app, false);
+                for info in api.device_list().filter(|info| is_dualsense(info)) {
+                    open_and_read(&app, &api, info);
                 }
                 thread::sleep(RETRY_DELAY);
                 let _ = api.refresh_devices();
@@ -140,12 +156,36 @@ pub fn spawn(app: AppHandle) {
     });
 }
 
-fn open_dualsense(api: &HidApi) -> Option<(HidDevice, Option<Transport>)> {
-    let info = api
-        .device_list()
-        .find(|info| info.vendor_id() == SONY_VENDOR_ID && DUALSENSE_PRODUCT_IDS.contains(&info.product_id()))?;
+fn is_dualsense(info: &DeviceInfo) -> bool {
+    info.vendor_id() == SONY_VENDOR_ID && DUALSENSE_PRODUCT_IDS.contains(&info.product_id())
+}
+
+/// Each DualSense gets a thread of its own, for as long as it stays connected.
+fn open_and_read(app: &AppHandle, api: &HidApi, info: &DeviceInfo) {
+    let id = format!("{ID_PREFIX}{}", info.path().to_string_lossy());
+    let pad = app.state::<PadControl>();
+    if !pad.start_reading(&id) {
+        return;
+    }
+    let Ok(device) = info.open_device(api) else {
+        pad.stop_reading(&id);
+        return;
+    };
     let transport = device_transport(info.bus_type(), &info.path().to_string_lossy());
-    Some((info.open_device(api).ok()?, transport))
+    let wireless = transport.map(|transport| transport == Transport::Bluetooth);
+    controllers::connect(app, &id, "DualSense", Kind::DualSense, wireless);
+    let _ = app.emit(CONNECTED_EVENT, true);
+    let app = app.clone();
+    thread::spawn(move || {
+        read_until_disconnected(&app, &id, &device, transport);
+        let pad = app.state::<PadControl>();
+        pad.stop_reading(&id);
+        controllers::disconnect(&app, &id);
+        let _ = app.emit_to(window::MAIN_LABEL, HELD_EVENT, Held { id: id.clone(), actions: Vec::new() });
+        if !pad.connected() {
+            let _ = app.emit(CONNECTED_EVENT, false);
+        }
+    });
 }
 
 pub fn device_transport(bus: BusType, path: &str) -> Option<Transport> {
@@ -157,12 +197,21 @@ pub fn device_transport(bus: BusType, path: &str) -> Option<Transport> {
     }
 }
 
+/// What the lights should show: in a game they go back to the game, which
+/// numbers its players itself; in Lounge, the light bar takes the selected
+/// game's color and the white lights this controller's player number.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Lights {
+    Released,
+    Shown { color: Option<[u8; 3]>, player: u8 },
+}
+
 struct Output<'a> {
     device: &'a HidDevice,
     transport: Option<Transport>,
     vibration_v2: bool,
     sequence: u8,
-    lit: Option<[u8; 3]>,
+    lit: Option<Lights>,
     startup_glow_stopped: bool,
 }
 
@@ -175,42 +224,54 @@ impl Output<'_> {
         self.device.write(&dualsense_output::report(transport, self.sequence, common)).is_ok()
     }
 
-    fn show(&mut self, wanted: Option<[u8; 3]>) {
-        if self.transport.is_none() || wanted == self.lit {
+    fn show(&mut self, wanted: Lights) {
+        if self.transport.is_none() || Some(wanted) == self.lit {
             return;
         }
         let sent = match wanted {
-            Some(color) => {
+            Lights::Shown { color, player } => {
                 if !self.startup_glow_stopped {
                     self.startup_glow_stopped = self.send(&dualsense_output::stop_startup_glow());
                 }
-                self.send(&dualsense_output::lightbar(color))
+                self.send(&dualsense_output::lights(color, player))
             }
-            None => self.send(&dualsense_output::release_lights()),
+            Lights::Released => self.send(&dualsense_output::release_lights()),
         };
         if sent {
-            self.lit = wanted;
+            self.lit = Some(wanted);
         }
     }
 }
 
-fn read_until_disconnected(app: &AppHandle, device: &HidDevice, transport: Option<Transport>, commands: &Receiver<PadCommand>) {
+fn wanted_lights(app: &AppHandle, id: &str) -> Lights {
+    if session::current(app).is_some() {
+        return Lights::Released;
+    }
+    let player = app.state::<controllers::Controllers>().player_of(id).unwrap_or(1);
+    Lights::Shown { color: app.state::<PadControl>().wanted_light(), player }
+}
+
+fn read_until_disconnected(app: &AppHandle, id: &str, device: &HidDevice, transport: Option<Transport>) {
     let mut buffer = [0u8; 128];
     let mut previous = Buttons::default();
     let mut rumble_ends_at: Option<Instant> = None;
     let mut asked_for_full_reports: Option<Instant> = None;
     let mut output = Output { device, transport, vibration_v2: reads_vibration_v2(device), sequence: 0, lit: None, startup_glow_stopped: false };
-    commands.try_iter().for_each(drop);
+    let pad = app.state::<PadControl>();
+    let mut pulses_seen = pad.pulses.load(Ordering::SeqCst);
     loop {
-        let pulse_requested = commands.try_iter().fold(false, |pulse, command| pulse || matches!(command, PadCommand::Pulse));
-        if pulse_requested && output.send(&dualsense_output::rumble(PULSE_STRENGTH, output.vibration_v2)) {
-            rumble_ends_at = Some(Instant::now() + PULSE_DURATION);
+        let pulses = pad.pulses.load(Ordering::SeqCst);
+        if pulses != pulses_seen {
+            pulses_seen = pulses;
+            if pad.is_last_used(id) && output.send(&dualsense_output::rumble(PULSE_STRENGTH, output.vibration_v2)) {
+                rumble_ends_at = Some(Instant::now() + PULSE_DURATION);
+            }
         }
         if rumble_ends_at.is_some_and(|end| Instant::now() >= end) {
             output.send(&dualsense_output::rumble(0, output.vibration_v2));
             rumble_ends_at = None;
         }
-        output.show(app.state::<PadControl>().wanted_light());
+        output.show(wanted_lights(app, id));
         let timeout = rumble_ends_at
             .map(|end| end.saturating_duration_since(Instant::now()).as_millis().clamp(1, READ_TIMEOUT_MS as u128) as i32)
             .unwrap_or(READ_TIMEOUT_MS);
@@ -229,50 +290,28 @@ fn read_until_disconnected(app: &AppHandle, device: &HidDevice, transport: Optio
                     ask_for_full_reports(device);
                 }
                 if let Some(battery) = parse_battery(report, layout) {
-                    publish_battery(app, Some(battery));
+                    controllers::set_battery(app, id, Some(battery));
                 }
                 if let Some(current) = parse_report(report, layout) {
-                    for button in newly_pressed(previous, current) {
+                    let pressed = newly_pressed(previous, current);
+                    if !pressed.is_empty() {
+                        controllers::pressed(app, id);
+                    }
+                    for button in pressed {
                         quick_menu::handle_button(app, button, quick_menu::Family::PlayStation);
                     }
-                    if held_actions(&current) != held_actions(&previous) {
-                        let _ = app.emit_to(window::MAIN_LABEL, HELD_EVENT, held_actions(&current));
+                    let held = held_actions(&current);
+                    if held != held_actions(&previous) {
+                        if !held.is_empty() {
+                            pad.mark_used(id);
+                        }
+                        let _ = app.emit_to(window::MAIN_LABEL, HELD_EVENT, Held { id: id.to_string(), actions: held });
                     }
                     previous = current;
                 }
             }
             Err(_) => return,
         }
-    }
-}
-
-fn publish_connected(app: &AppHandle, connected: bool) {
-    app.state::<PadControl>().connected.store(connected, Ordering::SeqCst);
-    let _ = app.emit(CONNECTED_EVENT, connected);
-    if !connected {
-        let _ = app.emit_to(window::MAIN_LABEL, HELD_EVENT, Vec::<&str>::new());
-    }
-}
-
-fn publish_battery(app: &AppHandle, battery: Option<Battery>) {
-    store_battery(app, |pad| &pad.battery, battery);
-}
-
-pub fn publish_xbox_battery(app: &AppHandle, battery: Option<Battery>) {
-    store_battery(app, |pad| &pad.xbox_battery, battery);
-}
-
-fn store_battery(app: &AppHandle, slot: fn(&PadControl) -> &Mutex<Option<Battery>>, battery: Option<Battery>) {
-    let pad = app.state::<PadControl>();
-    let shown_before = pad.battery();
-    let Ok(mut current) = slot(&pad).lock() else {
-        return;
-    };
-    *current = battery;
-    drop(current);
-    let shown = pad.battery();
-    if shown != shown_before {
-        let _ = app.emit(BATTERY_EVENT, shown);
     }
 }
 
@@ -403,6 +442,12 @@ pub fn newly_pressed(previous: Buttons, current: Buttons) -> Vec<PadButton> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn open_dualsense(api: &HidApi) -> Option<(HidDevice, Option<Transport>)> {
+        let info = api.device_list().find(|info| is_dualsense(info))?;
+        let transport = device_transport(info.bus_type(), &info.path().to_string_lossy());
+        Some((info.open_device(api).ok()?, transport))
+    }
 
     const DPAD_NONE: u8 = 0x08;
     const STICK_CENTER: u8 = 0x80;

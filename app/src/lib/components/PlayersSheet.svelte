@@ -1,0 +1,290 @@
+<script lang="ts">
+  import Hints from "./Hints.svelte";
+  import { controllerDetail, controllerName, playerLights } from "$lib/controllers";
+  import type { InputMode } from "$lib/input/gamepad-mapping";
+  import type { Controller, GameSetting } from "$lib/types";
+
+  type Props = {
+    title: string;
+    controllers: Controller[];
+    pinged: ReadonlySet<string>;
+    /** A Switch game's "Press a button to join", null for other games. */
+    join: GameSetting | null;
+    focused: boolean;
+    mode: InputMode;
+    note?: string | null;
+    onToggleJoin: () => void;
+    onClose: () => void;
+  };
+
+  let { title, controllers, pinged, join, focused, mode, note = null, onToggleJoin, onClose }: Props = $props();
+
+  const joinOn = $derived(join !== null && join.value === join.on);
+</script>
+
+<div class="backdrop" role="presentation" onclick={onClose}></div>
+<div class="sheet" role="dialog" aria-label="Players">
+  <header>
+    <p class="game">{title}</p>
+    <h2>Players</h2>
+  </header>
+
+  {#if controllers.length === 0}
+    <p class="message">No controller is connected. Turn one on, or plug it in.</p>
+  {:else}
+    <ul class="cards">
+      {#each controllers as controller (controller.id)}
+        <li class="card" class:pinged={pinged.has(controller.id)}>
+          <span class="number" aria-label="Player {controller.player}">{controller.player}</span>
+          <span class="name">{controllerName(controller)}</span>
+          {#if controllerDetail(controller)}
+            <span class="detail">{controllerDetail(controller)}</span>
+          {/if}
+          {#if controller.kind === "dualsense"}
+            <span class="lights" aria-hidden="true">
+              {#each playerLights(controller.player) as lit, index (index)}
+                <span class="light" class:lit></span>
+              {/each}
+            </span>
+          {/if}
+        </li>
+      {/each}
+    </ul>
+  {/if}
+
+  {#if join}
+    <button type="button" class="row" class:focused onclick={onToggleJoin}>
+      <span class="text">
+        <span class="label">{join.label}</span>
+        <span class="description">
+          {joinOn
+            ? "In the game, each player presses a button to join, in the order you choose."
+            : "The game numbers the controllers in the order macOS lists them, which may not be Lounge's."}
+        </span>
+      </span>
+      <span class="switch" class:on={joinOn} aria-hidden="true"><span class="knob"></span></span>
+    </button>
+  {/if}
+
+  {#if note}
+    <p class="note" role="status">{note}</p>
+  {:else}
+    <p class="note">Press a button on a controller to find its card. A DualSense shows its number with the white lights under its touchpad.</p>
+  {/if}
+
+  <div class="hints">
+    <Hints
+      {mode}
+      hints={[
+        ...(join ? [{ action: "confirm" as const, label: "Turn on or off" }] : []),
+        { action: "back", label: "Close" },
+      ]}
+    />
+  </div>
+</div>
+
+<style>
+  .backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    background: rgba(10, 10, 12, 0.55);
+    animation: appear 0.2s var(--ease);
+  }
+
+  .sheet {
+    position: fixed;
+    z-index: 21;
+    left: 50%;
+    top: 50%;
+    width: min(760px, calc(100vw - 48px));
+    max-height: calc(100vh - 96px);
+    overflow-y: auto;
+    padding: 24px;
+    border-radius: 24px;
+    background: #1c1c20;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55);
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    transform: translate(-50%, -50%);
+    animation: rise 0.22s var(--ease);
+  }
+
+  header {
+    margin: 0 4px;
+  }
+
+  .game {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-tertiary);
+  }
+
+  h2 {
+    margin: 2px 0 0;
+    font-size: 24px;
+    font-weight: 700;
+  }
+
+  .cards {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+    gap: 12px;
+  }
+
+  .card {
+    padding: 18px 16px 16px;
+    border-radius: 18px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 2px solid transparent;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    text-align: center;
+    transition:
+      border-color 0.2s ease,
+      background 0.2s ease,
+      transform 0.2s var(--ease);
+  }
+
+  .card.pinged {
+    border-color: var(--text);
+    background: rgba(255, 255, 255, 0.14);
+    transform: scale(1.04);
+  }
+
+  .number {
+    font-size: 40px;
+    font-weight: 700;
+    line-height: 1;
+  }
+
+  .name {
+    font-size: 15px;
+    font-weight: 600;
+  }
+
+  .detail {
+    font-size: 13px;
+    color: var(--text-tertiary);
+  }
+
+  .lights {
+    margin-top: 6px;
+    display: flex;
+    gap: 5px;
+  }
+
+  .light {
+    width: 10px;
+    height: 4px;
+    border-radius: 2px;
+    background: rgba(255, 255, 255, 0.14);
+  }
+
+  .light.lit {
+    background: #fff;
+    box-shadow: 0 0 6px rgba(255, 255, 255, 0.8);
+  }
+
+  .row {
+    min-height: 64px;
+    padding: 10px 16px;
+    border: 0;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.06);
+    color: inherit;
+    text-align: left;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    cursor: pointer;
+  }
+
+  .row.focused {
+    background: var(--text);
+    color: var(--bg);
+  }
+
+  .text {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .label {
+    font-size: 16px;
+    font-weight: 600;
+  }
+
+  .description {
+    font-size: 13px;
+    line-height: 1.4;
+    opacity: 0.7;
+  }
+
+  .switch {
+    flex: none;
+    width: 46px;
+    height: 28px;
+    padding: 3px;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.18);
+    display: flex;
+  }
+
+  .row.focused .switch {
+    background: rgba(10, 10, 12, 0.2);
+  }
+
+  .switch.on,
+  .row.focused .switch.on {
+    background: #30d158;
+  }
+
+  .knob {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: #fff;
+    transition: transform 0.15s ease;
+  }
+
+  .switch.on .knob {
+    transform: translateX(18px);
+  }
+
+  .message,
+  .note {
+    margin: 0 4px;
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--text-tertiary);
+  }
+
+  .message {
+    padding: 16px 0;
+    font-size: 15px;
+  }
+
+  @keyframes appear {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translate(-50%, -46%);
+    }
+  }
+</style>

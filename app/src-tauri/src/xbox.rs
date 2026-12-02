@@ -7,7 +7,8 @@ use std::time::{Duration, Instant};
 
 use tauri::AppHandle;
 
-use crate::pad::{self, Battery, PadButton};
+use crate::controllers::{self, Kind};
+use crate::pad::{Battery, PadButton};
 use crate::quick_menu::{self, Family};
 
 const SLOTS: u32 = 4;
@@ -106,6 +107,12 @@ pub fn battery_of(kind: u8, level: u8) -> Option<Battery> {
     Some(Battery { percent, charging: false })
 }
 
+const ID_PREFIX: &str = "xinput:";
+
+fn slot_id(slot: u32) -> String {
+    format!("{ID_PREFIX}{slot}")
+}
+
 pub fn spawn(app: AppHandle) {
     thread::spawn(move || {
         let Some(input) = platform::XInput::load() else {
@@ -124,18 +131,28 @@ pub fn spawn(app: AppHandle) {
                         previous[slot as usize] = Held::default();
                     }
                 }
+                let ids: Vec<String> = connected.iter().map(|slot| slot_id(*slot)).collect();
+                controllers::keep_only(&app, ID_PREFIX, &ids);
+                for id in &ids {
+                    controllers::connect(&app, id, "Xbox controller", Kind::Xbox, None);
+                }
             }
             if last_battery.elapsed() >= BATTERY_EVERY {
                 last_battery = Instant::now();
-                let battery = connected.iter().find_map(|slot| input.battery(*slot));
-                pad::publish_xbox_battery(&app, battery);
+                for slot in &connected {
+                    controllers::set_battery(&app, &slot_id(*slot), input.battery(*slot));
+                }
             }
             for slot in connected.clone() {
                 let Some(state) = input.state(slot) else {
                     continue;
                 };
                 let current = held(state);
-                for button in newly_pressed(previous[slot as usize], current) {
+                let pressed = newly_pressed(previous[slot as usize], current);
+                if !pressed.is_empty() {
+                    controllers::pressed(&app, &slot_id(slot));
+                }
+                for button in pressed {
                     quick_menu::handle_button(&app, button, Family::Xbox);
                 }
                 previous[slot as usize] = current;

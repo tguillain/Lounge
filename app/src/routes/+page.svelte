@@ -3,6 +3,7 @@
   import { SvelteMap, SvelteSet } from "svelte/reactivity";
   import AchievementsView from "$lib/components/AchievementsView.svelte";
   import GameSettingsSheet from "$lib/components/GameSettingsSheet.svelte";
+  import PlayersSheet from "$lib/components/PlayersSheet.svelte";
   import { settingsLines, stepValue } from "$lib/game-settings";
   import GameDetail from "$lib/components/GameDetail.svelte";
   import ScreenshotViewer from "$lib/components/ScreenshotViewer.svelte";
@@ -48,6 +49,9 @@
     onSteamDownloads,
     onSwitchConversion,
     getSwitchGameSettings,
+    getControllers,
+    onControllersChanged,
+    onControllerPressed,
     setSwitchGameSetting,
     resetSwitchGameSettings,
     getSwitchSetup,
@@ -120,6 +124,7 @@
     SwitchSetup,
     SwitchPath,
     GameSetting,
+    Controller,
     ConversionNews,
   } from "$lib/types";
   import {
@@ -230,6 +235,13 @@
   let gameSettingsIndex = $state(0);
   let gameSettingsNote = $state<string | null>(null);
   const gameSettingLines = $derived(gameSettings ? settingsLines(gameSettings, gameSettingsAll) : null);
+  let controllers = $state<Controller[]>([]);
+  const pingedControllers = new SvelteSet<string>();
+  let playersGame = $state<Game | null>(null);
+  let playersJoin = $state<GameSetting | null>(null);
+  let playersNote = $state<string | null>(null);
+  const PRESS_TO_JOIN = "DM_PAD_PRESS_TO_JOIN";
+  const PING_MS = 700;
   let menuIndex = $state(0);
 
   let preferences = $state<Preferences | null>(null);
@@ -573,6 +585,62 @@
     }
   };
 
+  const openPlayers = async (game: Game) => {
+    playersGame = game;
+    playersJoin = null;
+    playersNote = null;
+    getControllers()
+      .then((list) => (controllers = list))
+      .catch(() => {});
+    if (game.store !== "switch" || !game.installed) {
+      return;
+    }
+    try {
+      const settings = await getSwitchGameSettings(game);
+      if (playersGame?.id === game.id) {
+        playersJoin = settings.find((setting) => setting.env === PRESS_TO_JOIN) ?? null;
+      }
+    } catch (error) {
+      playersNote = `Couldn't read this game's settings: ${error}`;
+    }
+  };
+
+  const closePlayers = () => {
+    playersGame = null;
+  };
+
+  const togglePlayersJoin = async () => {
+    const game = playersGame;
+    const join = playersJoin;
+    if (!game || !join) {
+      return;
+    }
+    const value = stepValue(join, 1);
+    playersJoin = { ...join, value };
+    feedback();
+    try {
+      const settings = await setSwitchGameSetting(game, join.env, value);
+      playersJoin = settings.find((setting) => setting.env === PRESS_TO_JOIN) ?? null;
+      playersNote = null;
+    } catch (error) {
+      playersJoin = join;
+      playersNote = `Couldn't save this setting: ${error}`;
+    }
+  };
+
+  const pingController = (id: string) => {
+    pingedControllers.add(id);
+    setTimeout(() => pingedControllers.delete(id), PING_MS);
+  };
+
+  const runPlayersAction = (action: PadAction) => {
+    if (action === "confirm") {
+      togglePlayersJoin();
+    } else if (action === "back" || action === "options" || action === "menu") {
+      closePlayers();
+    }
+  };
+
   const closeGameSettings = () => {
     settingsGame = null;
     gameSettings = null;
@@ -707,6 +775,7 @@
       ? detailActions({
           achievements: detailGame.store === "steam" && achievementsOf(detailGame)?.status !== "none",
           settings: detailGame.store === "switch" && detailGame.installed,
+          players: detailGame.installed && (detailGame.store === "switch" || controllers.length > 1),
           folder: detailGame.installed && shownDetails.status === "ready" && shownDetails.installDir !== null,
         })
       : [],
@@ -735,6 +804,8 @@
       openAchievements(game);
     } else if (action === "settings") {
       openGameSettings(game);
+    } else if (action === "players") {
+      openPlayers(game);
     } else if (action === "folder") {
       openGameFolder(game).catch((error) => (launchError = `Couldn't open the game's folder: ${error}`));
     } else {
@@ -1097,6 +1168,15 @@
             },
           ]
         : []),
+      {
+        id: "players",
+        label: "Players",
+        value: controllers.length > 0 ? String(controllers.length) : undefined,
+        run: () => {
+          closeMenu();
+          openPlayers(game);
+        },
+      },
       ...(game.store === "switch" && game.installed
         ? [
             {
@@ -1519,6 +1599,10 @@
       }
       return;
     }
+    if (playersGame) {
+      runPlayersAction(action);
+      return;
+    }
     if (settingsGame) {
       runGameSettingsAction(action);
       return;
@@ -1568,6 +1652,7 @@
     (view === "settings" || view === "achievements" ? 1 : 0) +
     (menuGame ? 1 : 0) +
     (settingsGame ? 1 : 0) +
+    (playersGame ? 1 : 0) +
     (powerOpen ? 1 : 0) +
     (keyDialogOpen ? 1 : 0) +
     (searchOpen ? 1 : 0) +
@@ -1800,6 +1885,11 @@
     const stopDualSense = watchDualSense(updateDualSense);
 
     const stopConversions = onSwitchConversion(conversionNews);
+    getControllers()
+      .then((list) => (controllers = list))
+      .catch(() => {});
+    const stopControllers = onControllersChanged((list) => (controllers = list));
+    const stopPings = onControllerPressed(pingController);
 
     const stopDownloads = onSteamDownloads((downloads) => {
       if (waitingInstall && downloads[waitingInstall.id]) {
@@ -1883,6 +1973,8 @@
       stopOpenSettings.then((stop) => stop());
       stopDownloads.then((stop) => stop());
       stopConversions.then((stop) => stop());
+      stopControllers.then((stop) => stop());
+      stopPings.then((stop) => stop());
       stopDualSense.then((stop) => stop());
       stopInstallWindow.then((stop) => stop());
       clearTimeout(launchTimer);
@@ -2193,6 +2285,20 @@
       onForget={network === "steam" ? forgetKey : forgetPsn}
       onOpenPage={(page) => (page === "key" ? openSteamApiKeyPage() : openPsnPage(page))}
       onClose={() => (connectDialog = null)}
+    />
+  {/if}
+
+  {#if playersGame}
+    <PlayersSheet
+      title={playersGame.name}
+      {controllers}
+      pinged={pingedControllers}
+      join={playersJoin}
+      focused={playersJoin !== null}
+      mode={inputMode}
+      note={playersNote}
+      onToggleJoin={togglePlayersJoin}
+      onClose={closePlayers}
     />
   {/if}
 

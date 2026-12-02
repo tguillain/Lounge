@@ -194,3 +194,12 @@ export type GameSetting = {
   needs: string | null;
   value: string;
 };
+
+export type Controller = {
+  id: string;
+  name: string;
+  kind: "dualsense" | "xbox" | "other";
+  player: number;
+  wireless: boolean | null;
+  battery: Battery | null;
+};

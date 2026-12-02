@@ -25,22 +25,28 @@ const heldActions = (pad: Gamepad): Set<PadAction> => {
   return held;
 };
 
-// Lounge's Rust core reads the DualSense over HID. While it does, the
-// browser's view of that controller is ignored: over Bluetooth, the browser
-// stops seeing it once the controller sends the full reports that carry its
+// Lounge's Rust core reads the DualSenses over HID, each one on its own.
+// While it does, the browser's view of them is ignored: over Bluetooth, the
+// browser stops seeing one once it sends the full reports that carry its
 // battery level.
-const dualSense = { readByLounge: false, held: new Set<PadAction>() };
+const dualSense = { readByLounge: false, held: new Map<string, Set<PadAction>>() };
 let wakeUp: (() => void) | null = null;
 
-export const updateDualSense = (update: { readByLounge?: boolean; held?: PadAction[] }) => {
+export type DualSenseHeld = { id: string; actions: PadAction[] };
+
+export const updateDualSense = (update: { readByLounge?: boolean; held?: DualSenseHeld }) => {
   if (update.readByLounge !== undefined) {
     dualSense.readByLounge = update.readByLounge;
     if (!update.readByLounge) {
-      dualSense.held = new Set();
+      dualSense.held = new Map();
     }
   }
   if (update.held) {
-    dualSense.held = new Set(update.held);
+    if (update.held.actions.length === 0) {
+      dualSense.held.delete(update.held.id);
+    } else {
+      dualSense.held.set(update.held.id, new Set(update.held.actions));
+    }
   }
   wakeUp?.();
 };
@@ -49,7 +55,7 @@ const NOTHING_HELD: ReadonlySet<PadAction> = new Set();
 
 export const watchGamepads = (onAction: (action: PadAction, family: ControllerFamily) => void): (() => void) => {
   const gates = new Map<number, RepeatGate>();
-  const dualSenseGate = new RepeatGate();
+  const dualSenseGates = new Map<string, RepeatGate>();
   let frame = 0;
 
   const poll = (now: number) => {
@@ -66,9 +72,16 @@ export const watchGamepads = (onAction: (action: PadAction, family: ControllerFa
         onAction(action, familyOf(pad.id));
       }
     }
-    const held = document.hasFocus() ? dualSense.held : NOTHING_HELD;
-    for (const action of dualSenseGate.update(held, now)) {
-      onAction(action, "playstation");
+    for (const id of new Set([...dualSense.held.keys(), ...dualSenseGates.keys()])) {
+      const gate = dualSenseGates.get(id) ?? new RepeatGate();
+      dualSenseGates.set(id, gate);
+      const held = document.hasFocus() ? (dualSense.held.get(id) ?? NOTHING_HELD) : NOTHING_HELD;
+      for (const action of gate.update(held, now)) {
+        onAction(action, "playstation");
+      }
+      if (!dualSense.held.has(id)) {
+        dualSenseGates.delete(id);
+      }
     }
     frame = requestAnimationFrame(poll);
   };

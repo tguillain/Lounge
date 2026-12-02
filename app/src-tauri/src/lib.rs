@@ -1,6 +1,7 @@
 mod achievements;
 mod audio;
 mod autostart;
+mod controllers;
 mod convert;
 mod details;
 mod dualsense_output;
@@ -9,6 +10,7 @@ mod folder;
 mod focus;
 mod friends;
 mod game;
+mod game_controllers;
 mod history;
 mod lightbar;
 mod nx_settings;
@@ -349,8 +351,13 @@ fn get_controller_family() -> quick_menu::Family {
 }
 
 #[tauri::command]
-fn get_controller_battery(pad: tauri::State<'_, pad::PadControl>) -> Option<pad::Battery> {
-    pad.battery()
+fn get_controller_battery(controllers: tauri::State<'_, controllers::Controllers>) -> Option<pad::Battery> {
+    controllers.shown_battery()
+}
+
+#[tauri::command]
+fn get_controllers(controllers: tauri::State<'_, controllers::Controllers>) -> Vec<controllers::Controller> {
+    controllers.list()
 }
 
 #[tauri::command]
@@ -614,6 +621,7 @@ pub fn run() {
         .plugin(shortcut::plugin())
         .manage(update::UpdateState::default())
         .manage(lightbar::ColorCache::default())
+        .manage(controllers::Controllers::default())
         .manage(WindowState::default())
         .manage(SessionState::default())
         .manage(quick_menu::SettingsRequest::default())
@@ -639,6 +647,7 @@ pub fn run() {
             watcher::spawn(app.handle().clone());
             pad::spawn(app.handle().clone());
             xbox::spawn(app.handle().clone());
+            game_controllers::spawn(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -662,6 +671,7 @@ pub fn run() {
             quick_menu_open_settings,
             take_settings_request,
             get_controller_battery,
+            get_controllers,
             get_controller_family,
             open_game_bar_settings,
             is_dualsense_read_by_lounge,
