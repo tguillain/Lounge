@@ -33,9 +33,16 @@ Steam's Big Picture mode is heavy. Store launchers are noisy. Lounge is neither:
 ### 🎮 Built for the controller
 - Full navigation with a **PS5 DualSense**, an Xbox pad, or keyboard and mouse. Switch any time.
 - On-screen hints follow what you're holding: ✕ ○ △ for PlayStation, A B Y for Xbox, keys for the keyboard.
-- Haptic tick as you move between games, and soft, low navigation sounds you can turn off.
-- The DualSense **light bar takes the colors of the selected game**, and its battery level sits next to the clock, over USB or Bluetooth. A wireless Xbox controller shows its battery there too.
+- Haptic tick on the controller you're using as you move between games, and soft, low navigation sounds you can turn off.
+- The DualSense **light bar takes the colors of the selected game**, and player 1's battery level sits next to the clock, over USB or Bluetooth. A wireless Xbox controller shows its battery there too.
 - The **Xbox button** works like the PS button: it opens the Quick Menu in game and the Control Center on Home. Turn off Game Bar's own use of that button in Windows (Settings shows you where), or both open.
+
+### 👥 Several controllers, several players
+- Connect as many controllers as you have players: **every DualSense** and Xbox pad moves around Lounge and opens the Quick Menu.
+- Each one gets a **player number**, the lowest one free, as a console gives them. A DualSense shows it with its **white lights** under the touchpad, as a PS5 does: one in the middle for player 1, then two, three, four. Its light bar keeps the game's colors. In a game, the lights go back to the game.
+- The **Players** screen, from a game's page or its options (△), shows each controller with its number, connection and battery. Press a button on one and its card lights up, so everyone finds theirs.
+- For a Switch game, it also turns on **Press a button to join**: each player joins the game with a button press, in the order you choose, instead of the order macOS lists the controllers.
+- On the Mac, the **Home button** of other controllers (Xbox, Switch Pro, 8BitDo…) opens the Quick Menu too.
 
 ### 🏠 A home screen worth landing on
 - Full-bleed hero art and the game's official logo, straight from Steam's local cache.
@@ -130,7 +137,8 @@ For the Switch games you dumped from your own console and turned into Mac apps w
 | Home ⇄ Library ⇄ Stats | L1 / R1 | LB / RB | Q / E |
 | Settings | Options | Menu | Tab |
 | Control Center (on Home) | PS | Xbox button | Power icon |
-| Quick Menu (in game) | PS | Xbox button | Your shortcut, set in Settings |
+| Quick Menu (in game) | PS | Xbox button (Home on other controllers, on the Mac) | Your shortcut, set in Settings |
+| Find your controller | Any button, with Players open | Any button, with Players open | |
 | Full screen | | | F11 |
 
 ## Stores
@@ -227,10 +235,12 @@ app/
    ├─ playtime.rs            Play time Lounge counts itself, for Epic and Switch games
    ├─ history.rs             Every session, dated, for the Stats tab
    ├─ process.rs             Running games, even ones started as administrator, on Windows and macOS
-   ├─ pad.rs, quick_menu.rs  DualSense over HID and the PS button overlay, over full-screen games on the Mac
+   ├─ controllers.rs         Every connected controller and its player number
+   ├─ pad.rs, quick_menu.rs  Every DualSense over HID, and the PS button overlay, over full-screen games on the Mac
    ├─ xbox.rs                Xbox controllers through XInput: Xbox button, Quick Menu, battery
+   ├─ game_controllers.rs    On the Mac, other controllers through GameController: Home button, Quick Menu, battery
    ├─ shortcut.rs            The Quick Menu keyboard shortcut, held only in game
-   ├─ dualsense_output.rs    Rumble and light bar reports for the DualSense
+   ├─ dualsense_output.rs    Rumble, light bar and player lights reports for the DualSense
    ├─ lightbar.rs            The light bar color of each game
    ├─ friends.rs             Steam friends via the Web API
    ├─ owned.rs               The Steam games you own but haven't installed
@@ -243,8 +253,8 @@ app/
    └─ window.rs, autostart.rs Window lifecycle and Start with Windows
 ```
 
-- **Rust** does the heavy lifting: scanning stores, trimming and caching logos, reading the DualSense over HID, tracking the running game, and managing the window.
-- **Svelte** draws the interface and reads controllers through the Gamepad API while Lounge is on screen. The DualSense is the exception: Rust reads it over HID, because over Bluetooth Windows stops seeing it once it sends the full reports that carry its battery level.
+- **Rust** does the heavy lifting: scanning stores, trimming and caching logos, reading every DualSense over HID, tracking the running game, and managing the window.
+- **Svelte** draws the interface and reads controllers through the Gamepad API while Lounge is on screen. DualSenses are the exception: Rust reads each one over HID, because over Bluetooth Windows stops seeing one once it sends the full reports that carry its battery level.
 - They talk through a small set of Tauri commands and events.
 
 ## Roadmap
@@ -265,6 +275,8 @@ app/
 - [ ] GOG, EA, Ubisoft and Battle.net libraries, and adding any game by hand
 - [x] Lounge on the Mac, with Switch games made with nxnative: convert, play, their settings
 - [ ] Steam and Epic libraries on the Mac
+- [x] Several controllers: every DualSense, player numbers on their lights, the Players screen
+- [ ] Phones as controllers, through a QR code on the Players screen
 
 ## License
 
