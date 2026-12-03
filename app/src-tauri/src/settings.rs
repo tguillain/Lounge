@@ -32,6 +32,10 @@ pub struct Settings {
     pub switch_keys_file: Option<String>,
     #[serde(default)]
     pub switch_engine_dir: Option<String>,
+    /// The players (from 1) who play Switch games in the PlayStation layout:
+    /// A and B, X and Y swapped, so ✕ is A.
+    #[serde(default)]
+    pub playstation_layout: BTreeSet<u8>,
 }
 
 impl Default for Settings {
@@ -49,6 +53,7 @@ impl Default for Settings {
             switch_dumps_dir: None,
             switch_keys_file: None,
             switch_engine_dir: None,
+            playstation_layout: BTreeSet::new(),
         }
     }
 }
@@ -149,6 +154,19 @@ pub fn set_switch_path(path: &Path, which: SwitchPath, value: Option<String>) ->
     save(path, &settings)
 }
 
+pub fn set_playstation_layout(path: &Path, player: u8, on: bool) -> Result<(), String> {
+    if !(1..=8).contains(&player) {
+        return Err(format!("There's no player {player}."));
+    }
+    let mut settings = load(path);
+    if on {
+        settings.playstation_layout.insert(player);
+    } else {
+        settings.playstation_layout.remove(&player);
+    }
+    save(path, &settings)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -213,6 +231,17 @@ mod tests {
         assert_eq!(load(&path).switch_games_dir.as_deref(), Some("/Users/me/Games/Switch"));
         set_switch_path(&path, SwitchPath::GamesDir, Some("  ".into())).unwrap();
         assert_eq!(load(&path).switch_games_dir, None);
+        let _ = fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    #[test]
+    fn remembers_each_player_s_button_layout() {
+        let path = temp_settings_path("layout");
+        set_playstation_layout(&path, 2, true).unwrap();
+        set_playstation_layout(&path, 3, true).unwrap();
+        set_playstation_layout(&path, 2, false).unwrap();
+        assert_eq!(load(&path).playstation_layout.into_iter().collect::<Vec<_>>(), [3]);
+        assert!(set_playstation_layout(&path, 9, true).is_err());
         let _ = fs::remove_dir_all(path.parent().unwrap());
     }
 

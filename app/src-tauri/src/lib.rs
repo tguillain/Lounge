@@ -364,6 +364,19 @@ async fn switch_game_takes_phones(game_id: String) -> bool {
 }
 
 #[tauri::command]
+fn get_playstation_layout(app: tauri::AppHandle) -> Result<Vec<u8>, String> {
+    Ok(settings::load(&settings::path(&app)?).playstation_layout.into_iter().collect())
+}
+
+#[tauri::command]
+fn set_playstation_layout(app: tauri::AppHandle, player: u8, playstation: bool) -> Result<Vec<u8>, String> {
+    let path = settings::path(&app)?;
+    settings::set_playstation_layout(&path, player, playstation)?;
+    phone_pads::send_layout(&app, player, playstation);
+    Ok(settings::load(&path).playstation_layout.into_iter().collect())
+}
+
+#[tauri::command]
 async fn start_phone_pads(app: tauri::AppHandle) -> Result<phone_pads::PhoneLink, String> {
     tauri::async_runtime::spawn_blocking(move || phone_pads::start(&app)).await.map_err(|error| error.to_string())?
 }
@@ -588,7 +601,8 @@ async fn quick_menu_quit_game(app: tauri::AppHandle) -> Result<(), String> {
 #[tauri::command]
 fn launch_game(app: tauri::AppHandle, uri: String) -> Result<(), String> {
     if let Some(game_id) = uri.strip_prefix(switch::LAUNCH_PREFIX) {
-        return switch::launch(game_id, phone_pads::game_socket(&app).as_deref());
+        let layout: Vec<u8> = settings::path(&app).map(|path| settings::load(&path).playstation_layout.into_iter().collect()).unwrap_or_default();
+        return switch::launch(game_id, phone_pads::game_socket(&app).as_deref(), &layout);
     }
     if !ALLOWED_LAUNCH_PREFIXES.iter().any(|prefix| uri.starts_with(prefix)) {
         return Err(format!("Refused launch link: {uri}"));
@@ -686,6 +700,8 @@ pub fn run() {
             get_controller_battery,
             get_controllers,
             start_phone_pads,
+            get_playstation_layout,
+            set_playstation_layout,
             switch_game_takes_phones,
             get_controller_family,
             open_game_bar_settings,

@@ -581,3 +581,9 @@ export const startPhonePads = async (): Promise<PhoneLink> => invoke<PhoneLink>(
 /** Whether this Switch game's engine takes phones as controllers (a game converted with an nxnative that has remote controllers). */
 export const switchGameTakesPhones = async (game: Game): Promise<boolean> =>
   runsInTauri ? invoke<boolean>("switch_game_takes_phones", { gameId: game.id }) : false;
+
+/** The players (from 1) who play Switch games in the PlayStation layout: ✕ is A. */
+export const getPlaystationLayout = async (): Promise<number[]> => (runsInTauri ? invoke<number[]>("get_playstation_layout") : []);
+
+export const setPlaystationLayout = async (player: number, playstation: boolean): Promise<number[]> =>
+  invoke<number[]>("set_playstation_layout", { player, playstation });

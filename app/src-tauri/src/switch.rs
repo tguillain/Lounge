@@ -119,12 +119,18 @@ pub fn dump(dump_id: &str) -> Option<Dump> {
 /// With `remote_pads`, the game also listens there for remote controllers
 /// (DM_REMOTE_PADS): the phones Lounge relays. A game made with an nxnative
 /// that predates it ignores the variable.
-pub fn launch(game_id: &str, remote_pads: Option<&Path>) -> Result<(), String> {
+///
+/// The players in `playstation_layout` get A and B, X and Y swapped
+/// (DM_PAD_SWAP_ABXY), whatever controller they hold.
+pub fn launch(game_id: &str, remote_pads: Option<&Path>, playstation_layout: &[u8]) -> Result<(), String> {
     let path = app_path(game_id).ok_or("Lounge couldn't find this game's app any more.")?;
     let mut command = Command::new("/usr/bin/open");
     command.args(["--env", "DM_LAUNCHER=0"]);
     if let Some(socket) = remote_pads {
         command.arg("--env").arg(format!("DM_REMOTE_PADS={}", socket.display()));
+    }
+    if let Some(players) = swap_players(playstation_layout) {
+        command.arg("--env").arg(format!("DM_PAD_SWAP_ABXY={players}"));
     }
     let status = command
         .arg(&path)
@@ -157,6 +163,12 @@ const REMOTE_PADS_VARIABLE: &[u8] = b"DM_REMOTE_PADS";
 
 pub fn names(bytes: &[u8], word: &[u8]) -> bool {
     !word.is_empty() && bytes.windows(word.len()).any(|window| window == word)
+}
+
+/// "2,3" for players 2 and 3, as DM_PAD_SWAP_ABXY takes them; None for nobody.
+pub fn swap_players(players: &[u8]) -> Option<String> {
+    let listed: Vec<String> = players.iter().filter(|player| (1..=8).contains(*player)).map(u8::to_string).collect();
+    (!listed.is_empty()).then(|| listed.join(","))
 }
 
 pub fn app(game_id: &str) -> Option<App> {
@@ -437,6 +449,13 @@ mod tests {
         assert!(takes_remote_pads(&app), "read again once the engine changed");
         assert!(!names(b"DM_REMOTE_PAD", b"DM_REMOTE_PADS"));
         let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn lists_the_players_in_the_playstation_layout() {
+        assert_eq!(swap_players(&[2, 3]).as_deref(), Some("2,3"));
+        assert_eq!(swap_players(&[]), None);
+        assert_eq!(swap_players(&[0, 9]), None);
     }
 
     #[test]

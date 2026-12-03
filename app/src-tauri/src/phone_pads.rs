@@ -51,6 +51,20 @@ pub fn pad_message(id: &str, buttons: u64, lx: i32, ly: i32) -> String {
     format!("pad {id} {:x} {} {} 0 0\n", buttons & 0xFFFF, lx.clamp(-STICK_MAX, STICK_MAX), ly.clamp(-STICK_MAX, STICK_MAX))
 }
 
+/// Changes a player's layout in the game running now, if it listens for
+/// remote controllers; a game that doesn't gets it at its next start.
+#[cfg(unix)]
+pub fn send_layout(app: &AppHandle, player: u8, playstation: bool) {
+    if let Some(socket) = game_socket(app)
+        && let Ok(sender) = std::os::unix::net::UnixDatagram::unbound()
+    {
+        let _ = sender.send_to(layout_message(player, playstation).as_bytes(), socket);
+    }
+}
+
+#[cfg(not(unix))]
+pub fn send_layout(_app: &AppHandle, _player: u8, _playstation: bool) {}
+
 pub fn layout_message(player: u8, playstation: bool) -> String {
     format!("layout {player} {}\n", if playstation { "playstation" } else { "nintendo" })
 }

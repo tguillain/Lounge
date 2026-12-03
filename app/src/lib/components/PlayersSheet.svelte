@@ -10,16 +10,37 @@
     pinged: ReadonlySet<string>;
     /** A Switch game's "Press a button to join", null for other games. */
     join: GameSetting | null;
-    focused: boolean;
+    /** Which row the controller is on: "join", "layout", or null for none. */
+    focused: "join" | "layout" | null;
+    /** The players in the PlayStation layout, null when the game can't swap buttons. */
+    layout?: number[] | null;
+    layoutIndex?: number;
     /** The phones' page, for a Switch game on the Mac: null while it starts, a message when it can't. */
     phones?: PhoneLink | string | null;
     mode: InputMode;
     note?: string | null;
     onToggleJoin: () => void;
+    onToggleLayout?: (player: number) => void;
     onClose: () => void;
   };
 
-  let { title, controllers, pinged, join, focused, phones = undefined, mode, note = null, onToggleJoin, onClose }: Props = $props();
+  let {
+    title,
+    controllers,
+    pinged,
+    join,
+    focused,
+    layout = null,
+    layoutIndex = 0,
+    phones = undefined,
+    mode,
+    note = null,
+    onToggleJoin,
+    onToggleLayout = () => {},
+    onClose,
+  }: Props = $props();
+
+  const LAYOUT_PLAYERS = [1, 2, 3, 4];
 
   const joinOn = $derived(join !== null && join.value === join.on);
 </script>
@@ -72,7 +93,7 @@
   {/if}
 
   {#if join}
-    <button type="button" class="row" class:focused onclick={onToggleJoin}>
+    <button type="button" class="row" class:focused={focused === "join"} onclick={onToggleJoin}>
       <span class="text">
         <span class="label">{join.label}</span>
         <span class="description">
@@ -85,6 +106,30 @@
     </button>
   {/if}
 
+  {#if layout}
+    <div class="layout-row" class:focused={focused === "layout"}>
+      <span class="text">
+        <span class="label">Button layout</span>
+        <span class="description">PlayStation swaps A and B, X and Y, so ✕ is A. Player numbers are the game's, shown by a DualSense's lights in game.</span>
+      </span>
+      <div class="layout-players">
+        {#each LAYOUT_PLAYERS as player, index (player)}
+          {@const playstation = layout.includes(player)}
+          <button
+            type="button"
+            class="layout-chip"
+            class:focused={focused === "layout" && index === layoutIndex}
+            aria-pressed={playstation}
+            onclick={() => onToggleLayout(player)}
+          >
+            <span class="chip-player">{player}</span>
+            <span class="chip-layout">{playstation ? "✕ PlayStation" : "A Nintendo"}</span>
+          </button>
+        {/each}
+      </div>
+    </div>
+  {/if}
+
   {#if note}
     <p class="note" role="status">{note}</p>
   {:else}
@@ -95,7 +140,7 @@
     <Hints
       {mode}
       hints={[
-        ...(join ? [{ action: "confirm" as const, label: "Turn on or off" }] : []),
+        ...(join || layout ? [{ action: "navigate" as const, label: "Move" }, { action: "confirm" as const, label: focused === "layout" ? "Change layout" : "Turn on or off" }] : []),
         { action: "back", label: "Close" },
       ]}
     />
@@ -260,6 +305,54 @@
   .url {
     font-family: ui-monospace, monospace;
     font-size: 12px;
+  }
+
+  .layout-row {
+    padding: 12px 16px;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.06);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    border: 2px solid transparent;
+  }
+
+  .layout-row.focused {
+    border-color: rgba(255, 255, 255, 0.35);
+  }
+
+  .layout-players {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+  }
+
+  .layout-chip {
+    padding: 8px 6px;
+    border: 0;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.08);
+    color: inherit;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    cursor: pointer;
+  }
+
+  .layout-chip.focused {
+    background: var(--text);
+    color: var(--bg);
+  }
+
+  .chip-player {
+    font-size: 20px;
+    font-weight: 700;
+  }
+
+  .chip-layout {
+    font-size: 12px;
+    opacity: 0.8;
   }
 
   .row {

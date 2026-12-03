@@ -52,6 +52,8 @@
     getControllers,
     startPhonePads,
     switchGameTakesPhones,
+    getPlaystationLayout,
+    setPlaystationLayout,
     onControllersChanged,
     onControllerPressed,
     setSwitchGameSetting,
@@ -244,6 +246,14 @@
   let playersJoin = $state<GameSetting | null>(null);
   let playersNote = $state<string | null>(null);
   let phoneLink = $state<PhoneLink | string | null | undefined>(undefined);
+  let playersLayout = $state<number[] | null>(null);
+  let playersRow = $state<"join" | "layout" | null>(null);
+  let playersLayoutIndex = $state(0);
+  const LAYOUT_PLAYER_COUNT = 4;
+  const playersRows = $derived<("join" | "layout")[]>([
+    ...(playersJoin ? (["join"] as const) : []),
+    ...(playersLayout ? (["layout"] as const) : []),
+  ]);
   const PRESS_TO_JOIN = "DM_PAD_PRESS_TO_JOIN";
   const PING_MS = 700;
   let menuIndex = $state(0);
@@ -601,11 +611,22 @@
       return;
     }
     phoneLink = undefined;
+    playersLayout = null;
+    playersRow = null;
+    playersLayoutIndex = 0;
     switchGameTakesPhones(game)
       .then((takes) => {
         if (!takes || playersGame?.id !== game.id) {
           return;
         }
+        getPlaystationLayout()
+          .then((players) => {
+            if (playersGame?.id === game.id) {
+              playersLayout = players;
+              playersRow ??= playersRows[0] ?? null;
+            }
+          })
+          .catch(() => {});
         phoneLink = null;
         return startPhonePads().then((link) => {
           if (playersGame?.id === game.id) {
@@ -618,6 +639,7 @@
       const settings = await getSwitchGameSettings(game);
       if (playersGame?.id === game.id) {
         playersJoin = settings.find((setting) => setting.env === PRESS_TO_JOIN) ?? null;
+        playersRow ??= playersRows[0] ?? null;
       }
     } catch (error) {
       playersNote = `Couldn't read this game's settings: ${error}`;
@@ -652,9 +674,44 @@
     setTimeout(() => pingedControllers.delete(id), PING_MS);
   };
 
+  const togglePlayersLayout = async (player: number) => {
+    const current = playersLayout;
+    if (!current) {
+      return;
+    }
+    const playstation = !current.includes(player);
+    playersLayout = playstation ? [...current, player] : current.filter((p) => p !== player);
+    feedback();
+    try {
+      playersLayout = await setPlaystationLayout(player, playstation);
+      playersNote = null;
+    } catch (error) {
+      playersLayout = current;
+      playersNote = `Couldn't save this layout: ${error}`;
+    }
+  };
+
   const runPlayersAction = (action: PadAction) => {
-    if (action === "confirm") {
-      togglePlayersJoin();
+    const row = playersRow ?? playersRows[0] ?? null;
+    if (action === "up" || action === "down") {
+      const at = row ? playersRows.indexOf(row) : -1;
+      const next = playersRows[Math.max(0, Math.min(playersRows.length - 1, at + (action === "down" ? 1 : -1)))] ?? null;
+      if (next !== playersRow) {
+        playersRow = next;
+        feedback();
+      }
+    } else if ((action === "left" || action === "right") && row === "layout") {
+      const next = Math.max(0, Math.min(LAYOUT_PLAYER_COUNT - 1, playersLayoutIndex + (action === "right" ? 1 : -1)));
+      if (next !== playersLayoutIndex) {
+        playersLayoutIndex = next;
+        feedback();
+      }
+    } else if (action === "confirm") {
+      if (row === "layout") {
+        togglePlayersLayout(playersLayoutIndex + 1);
+      } else if (row === "join") {
+        togglePlayersJoin();
+      }
     } else if (action === "back" || action === "options" || action === "menu") {
       closePlayers();
     }
@@ -2313,7 +2370,10 @@
       {controllers}
       pinged={pingedControllers}
       join={playersJoin}
-      focused={playersJoin !== null}
+      focused={playersRow ?? playersRows[0] ?? null}
+      layout={playersLayout}
+      layoutIndex={playersLayoutIndex}
+      onToggleLayout={togglePlayersLayout}
       phones={phoneLink}
       mode={inputMode}
       note={playersNote}
