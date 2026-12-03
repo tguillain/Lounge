@@ -179,7 +179,7 @@ From 0.1.3 on, Lounge keeps itself up to date: a green dot on the Settings icon 
 
 1. Download `Lounge_x.y.z_aarch64.dmg` from the [latest release](https://github.com/tguillain/lounge/releases/latest). It needs a Mac with Apple silicon.
 2. Open it and drag Lounge to **Applications**.
-3. Lounge isn't signed by Apple yet: the first time, right-click it in Applications and choose **Open**.
+3. Lounge isn't notarized by Apple yet, so the first time macOS says it can't check it. Open **System Settings → Privacy & Security**, scroll down to Lounge and choose **Open Anyway**. Versions before 0.2.4 were reported as damaged instead: update to this one.
 
 It updates itself like on Windows. To convert games, install [nxnative](https://github.com/seedds/nxnative) and what its README asks for (Xcode, a few Homebrew tools and Python packages), and put your console's keys in `~/.switch/prod.keys`. Games you've already converted only need Lounge.
 
