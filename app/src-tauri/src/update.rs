@@ -58,8 +58,21 @@ pub async fn install(app: &AppHandle) -> Result<(), String> {
             || {},
         )
         .await
-        .map_err(|error| error.to_string())
+        .map_err(|error| error.to_string())?;
+    restart_into_update(app);
+    Ok(())
 }
+
+/// On Windows the installer closes Lounge and starts the new version itself.
+/// On the Mac the new app replaces the old one on disk and that's all: the
+/// running one has to start it, or it carries on as the old version.
+#[cfg(not(windows))]
+fn restart_into_update(app: &AppHandle) {
+    app.restart();
+}
+
+#[cfg(windows)]
+fn restart_into_update(_app: &AppHandle) {}
 
 fn percent_of(downloaded: u64, total: Option<u64>) -> Option<u8> {
     let total = total.filter(|total| *total > 0)?;
