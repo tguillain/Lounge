@@ -1,0 +1,31 @@
+{
+  "fill" : {
+    "linear-gradient" : [
+      "srgb:0.10980,0.10980,0.14902,1.00000",
+      "srgb:0.03529,0.03529,0.04314,1.00000"
+    ]
+  },
+  "groups" : [
+    {
+      "name" : "Controls",
+      "layers" : [
+        { "image-name" : "dpad.svg", "name" : "D-pad" },
+        { "image-name" : "buttons.svg", "name" : "Buttons" }
+      ],
+      "shadow" : { "kind" : "neutral", "opacity" : 0.5 },
+      "translucency" : { "enabled" : true, "value" : 0.4 }
+    },
+    {
+      "name" : "Glow",
+      "layers" : [
+        { "image-name" : "glow.svg", "name" : "Glow", "glass" : false }
+      ],
+      "lighting" : "individual",
+      "specular" : false,
+      "shadow" : { "kind" : "none", "opacity" : 0 }
+    }
+  ],
+  "supported-platforms" : {
+    "squares" : [ "macOS" ]
+  }
+}

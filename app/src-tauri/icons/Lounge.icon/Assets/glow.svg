@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024"><defs>
+<radialGradient id="g1" cx="0.12" cy="0.02" r="0.75"><stop offset="0" stop-color="#5e5ce6" stop-opacity="0.85"/><stop offset="1" stop-color="#5e5ce6" stop-opacity="0"/></radialGradient>
+<radialGradient id="g2" cx="0.92" cy="0.08" r="0.65"><stop offset="0" stop-color="#64d2ff" stop-opacity="0.55"/><stop offset="1" stop-color="#64d2ff" stop-opacity="0"/></radialGradient>
+<radialGradient id="g3" cx="0.55" cy="0" r="0.55"><stop offset="0" stop-color="#ff375f" stop-opacity="0.45"/><stop offset="1" stop-color="#ff375f" stop-opacity="0"/></radialGradient>
+<radialGradient id="g4" cx="0.75" cy="0.3" r="0.45"><stop offset="0" stop-color="#bf5af2" stop-opacity="0.4"/><stop offset="1" stop-color="#bf5af2" stop-opacity="0"/></radialGradient>
+</defs><rect width="1024" height="1024" fill="url(#g1)"/><rect width="1024" height="1024" fill="url(#g3)"/><rect width="1024" height="1024" fill="url(#g2)"/><rect width="1024" height="1024" fill="url(#g4)"/></svg>

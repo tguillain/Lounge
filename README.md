@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="app/app-icon.svg" width="120" alt="Lounge icon" />
+<img src="app/app-icon.png" width="120" alt="Lounge icon" />
 
 # Lounge
 
