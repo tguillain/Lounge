@@ -10,6 +10,7 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use crate::controllers::{self, Kind};
 use crate::dualsense_output::{self, Common, Transport};
+use crate::pad_log::{self, GapTracker};
 use crate::{quick_menu, session, window};
 
 const SONY_VENDOR_ID: u16 = 0x054C;
@@ -174,10 +175,12 @@ fn open_and_read(app: &AppHandle, api: &HidApi, info: &DeviceInfo) {
     let transport = device_transport(info.bus_type(), &info.path().to_string_lossy());
     let wireless = transport.map(|transport| transport == Transport::Bluetooth);
     controllers::connect(app, &id, "DualSense", Kind::DualSense, wireless);
+    pad_log::write(app, &format!("{} connected ({transport:?})", label(&id)));
     let _ = app.emit(CONNECTED_EVENT, true);
     let app = app.clone();
     thread::spawn(move || {
         read_until_disconnected(&app, &id, &device, transport);
+        pad_log::write(&app, &format!("{} disconnected", label(&id)));
         let pad = app.state::<PadControl>();
         pad.stop_reading(&id);
         controllers::disconnect(&app, &id);
@@ -243,6 +246,53 @@ impl Output<'_> {
     }
 }
 
+/// The controller as the log names it: its IOKit service id on the Mac, in hex
+/// as gamecontrollerd's own log shows it.
+fn label(id: &str) -> String {
+    let path = id.strip_prefix(ID_PREFIX).unwrap_or(id);
+    match path.strip_prefix("DevSrvsID:").and_then(|service| service.parse::<u64>().ok()) {
+        Some(service) => format!("DualSense 0x{service:x}"),
+        None => format!("DualSense {path}"),
+    }
+}
+
+/// Follows one controller's reports while a game runs, and logs the gaps.
+struct GameWatch {
+    label: String,
+    tracker: Option<GapTracker>,
+}
+
+impl GameWatch {
+    fn update(&mut self, app: &AppHandle, in_game: bool, now: Instant) {
+        match (&self.tracker, in_game) {
+            (None, true) => {
+                self.tracker = Some(GapTracker::new(now));
+                pad_log::write(app, &format!("{}: game started", self.label));
+            }
+            (Some(_), false) => self.end(app, "game ended", now),
+            _ => {}
+        }
+    }
+
+    fn report(&mut self, app: &AppHandle, now: Instant) {
+        if let Some(gap) = self.tracker.as_mut().and_then(|tracker| tracker.report(now)) {
+            pad_log::write(app, &format!("{}: no report for {} ms", self.label, gap.as_millis()));
+        }
+    }
+
+    fn waiting(&mut self, app: &AppHandle, now: Instant) {
+        if let Some(gap) = self.tracker.as_mut().and_then(|tracker| tracker.silent_for(now)) {
+            pad_log::write(app, &format!("{}: silent for {} ms so far", self.label, gap.as_millis()));
+        }
+    }
+
+    fn end(&mut self, app: &AppHandle, why: &str, now: Instant) {
+        if let Some(tracker) = self.tracker.take() {
+            pad_log::write(app, &format!("{}: {why}; {}", self.label, tracker.summary(now)));
+        }
+    }
+}
+
 fn wanted_lights(app: &AppHandle, id: &str) -> Lights {
     if session::current(app).is_some() {
         return Lights::Released;
@@ -259,7 +309,9 @@ fn read_until_disconnected(app: &AppHandle, id: &str, device: &HidDevice, transp
     let mut output = Output { device, transport, vibration_v2: reads_vibration_v2(device), sequence: 0, lit: None, startup_glow_stopped: false };
     let pad = app.state::<PadControl>();
     let mut pulses_seen = pad.pulses.load(Ordering::SeqCst);
+    let mut watch = GameWatch { label: label(id), tracker: None };
     loop {
+        watch.update(app, session::current(app).is_some(), Instant::now());
         let pulses = pad.pulses.load(Ordering::SeqCst);
         if pulses != pulses_seen {
             pulses_seen = pulses;
@@ -276,8 +328,12 @@ fn read_until_disconnected(app: &AppHandle, id: &str, device: &HidDevice, transp
             .map(|end| end.saturating_duration_since(Instant::now()).as_millis().clamp(1, READ_TIMEOUT_MS as u128) as i32)
             .unwrap_or(READ_TIMEOUT_MS);
         match device.read_timeout(&mut buffer, timeout) {
-            Ok(0) => continue,
+            Ok(0) => {
+                watch.waiting(app, Instant::now());
+                continue;
+            }
             Ok(length) => {
+                watch.report(app, Instant::now());
                 let report = &buffer[..length];
                 let Some(layout) = layout_of(report, transport) else {
                     continue;
@@ -310,7 +366,10 @@ fn read_until_disconnected(app: &AppHandle, id: &str, device: &HidDevice, transp
                     previous = current;
                 }
             }
-            Err(_) => return,
+            Err(error) => {
+                watch.end(app, &format!("reading failed ({error})"), Instant::now());
+                return;
+            }
         }
     }
 }
@@ -546,6 +605,28 @@ mod tests {
             println!("rumble sent: {sent}, write on took {on:?}, write off took {:?}", started.elapsed());
             thread::sleep(Duration::from_millis(300));
         }
+    }
+
+    #[test]
+    #[ignore = "reads a real DualSense connected to this computer for ten seconds"]
+    fn measures_live_report_gaps() {
+        let api = HidApi::new().unwrap();
+        let Some((device, transport)) = open_dualsense(&api) else {
+            println!("no DualSense connected");
+            return;
+        };
+        ask_for_full_reports(&device);
+        let mut buffer = [0u8; 128];
+        let start = Instant::now();
+        let mut tracker = GapTracker::new(start);
+        while start.elapsed() < Duration::from_secs(10) {
+            if device.read_timeout(&mut buffer, READ_TIMEOUT_MS).unwrap_or(0) > 0
+                && let Some(gap) = tracker.report(Instant::now())
+            {
+                println!("gap {} ms", gap.as_millis());
+            }
+        }
+        println!("{transport:?}: {}", tracker.summary(Instant::now()));
     }
 
     #[test]

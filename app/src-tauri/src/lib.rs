@@ -18,6 +18,7 @@ mod nx_settings;
 mod logo;
 mod owned;
 mod pad;
+mod pad_log;
 mod playtime;
 mod power;
 mod process;
@@ -672,6 +673,7 @@ pub fn run() {
             window::build_main(app.handle())?;
             build_tray(app)?;
             watcher::spawn(app.handle().clone());
+            app.manage(pad_log::PadLog::default());
             pad::spawn(app.handle().clone());
             xbox::spawn(app.handle().clone());
             game_controllers::spawn(app.handle().clone());
