@@ -1,6 +1,6 @@
 [package]
 name = "lounge"
-version = "0.2.6"
+version = "0.2.7"
 description = "A console-style launcher for your PC games"
 authors = []
 license = "MIT"
