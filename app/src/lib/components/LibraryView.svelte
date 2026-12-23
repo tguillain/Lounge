@@ -3,12 +3,14 @@
   import { downloadLabel } from "$lib/downloads";
   import { placeholderArt } from "$lib/format";
   import DownloadProgress from "./DownloadProgress.svelte";
-  import { SORT_LABELS, sortDetail, type FilterOption, type LibraryFilter, type LibrarySort } from "$lib/library";
+  import Icon from "./Icon.svelte";
+  import { SORT_LABELS, sortDetail, type LibraryFilter, type LibrarySort, type SidebarItem } from "$lib/library";
+  import type { InputMode } from "$lib/input/gamepad-mapping";
   import type { Game } from "$lib/types";
 
   type Props = {
     games: Game[];
-    filters: FilterOption[];
+    sidebar: SidebarItem[];
     activeFilter: LibraryFilter;
     sort: LibrarySort;
     focusedIndex: number | null;
@@ -16,11 +18,10 @@
     runningGameId: string | null;
     search: string;
     now: Date;
+    mode: InputMode;
     isBroken: (url: string) => boolean;
     onBroken: (url: string) => void;
-    onFilter: (filter: LibraryFilter) => void;
-    onCycleSort: () => void;
-    onSearch: () => void;
+    onControl: (item: SidebarItem) => void;
     onClearSearch: () => void;
     onFocusGame: (index: number) => void;
     onActivate: (game: Game) => void;
@@ -30,7 +31,7 @@
 
   let {
     games,
-    filters,
+    sidebar,
     activeFilter,
     sort,
     focusedIndex,
@@ -38,11 +39,10 @@
     runningGameId,
     search,
     now,
+    mode,
     isBroken,
     onBroken,
-    onFilter,
-    onCycleSort,
-    onSearch,
+    onControl,
     onClearSearch,
     onFocusGame,
     onActivate,
@@ -50,9 +50,22 @@
     onColumns,
   }: Props = $props();
 
+  const SEARCH_GLYPHS: Record<InputMode, string> = { playstation: "□", xbox: "X", keyboard: "/" };
+
   let grid = $state<HTMLDivElement>();
   let gridWidth = $state(0);
   const cards: HTMLButtonElement[] = [];
+  const controls: HTMLButtonElement[] = [];
+
+  /** The top fade only once something has scrolled under the bar: at rest it
+   *  would take the light above the first row. */
+  let scrolled = $state(false);
+
+  const revealFocused = () => {
+    if (focusedIndex !== null) {
+      requestAnimationFrame(() => focusedIndex !== null && cards[focusedIndex]?.scrollIntoView({ block: "nearest" }));
+    }
+  };
 
   const coverUrl = (game: Game): string | null => {
     const url = imageUrl(game.images.cover);
@@ -74,6 +87,16 @@
     onOptions(game);
   };
 
+  const emptyMessage = $derived(
+    search
+      ? `No games match “${search}”.`
+      : activeFilter === "hidden"
+        ? "You haven't hidden any games."
+        : activeFilter === "not-installed"
+          ? "Every Steam game you own is installed."
+          : "No games here.",
+  );
+
   $effect(() => {
     if (!grid || gridWidth === 0) {
       return;
@@ -86,200 +109,121 @@
       cards[focusedIndex]?.scrollIntoView({ block: "nearest", behavior: "smooth" });
     }
   });
+
+  $effect(() => {
+    if (focusedControl !== null) {
+      controls[focusedControl]?.scrollIntoView({ block: "nearest" });
+    }
+  });
 </script>
 
-<section class="library" aria-label="Library">
-  <div class="toolbar">
-    <div class="title">
-      <h1>Library</h1>
-      <span class="count">{games.length} {games.length === 1 ? "game" : "games"}</span>
-      {#if search}
-        <button type="button" class="search-chip" aria-label="Clear the search for {search}" onclick={onClearSearch}>
-          “{search}”
-          <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
-        </button>
-      {/if}
-    </div>
-    <div class="controls" role="group" aria-label="Filter and sort">
-      <button type="button" class="chip icon" aria-label="Search" onclick={onSearch}>
-        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
-      </button>
-      {#each filters as filter, index (filter.id)}
-        <button
-          type="button"
-          class="chip"
-          class:active={filter.id === activeFilter}
-          class:focused={index === focusedControl}
-          aria-pressed={filter.id === activeFilter}
-          onclick={() => onFilter(filter.id)}
-        >
-          {filter.label}
-        </button>
-      {/each}
-      <button type="button" class="chip sort" class:focused={focusedControl === filters.length} onclick={onCycleSort}>
-        Sort: {SORT_LABELS[sort]}
-      </button>
-    </div>
-  </div>
+<svelte:window onresize={revealFocused} />
 
+<section class="library" class:scrolled aria-label="Library">
   {#if games.length === 0}
-    <p class="empty">
-      {#if search}
-        No games match “{search}”.
-      {:else}
-        {activeFilter === "hidden"
-          ? "You haven't hidden any games."
-          : activeFilter === "not-installed"
-            ? "Every Steam game you own is installed."
-            : "No games here."}
-      {/if}
-    </p>
+    <p class="empty">{emptyMessage}</p>
   {:else}
-    <div class="scroller">
+    <div class="scroller" onscroll={(event) => (scrolled = event.currentTarget.scrollTop > 2)}>
       <div class="grid" bind:this={grid} bind:clientWidth={gridWidth}>
         {#each games as game, index (game.id)}
           {@const cover = coverUrl(game)}
+          {@const focused = index === focusedIndex}
           <button
             type="button"
             class="card"
-            class:focused={index === focusedIndex}
+            class:focused
             class:hidden-game={game.hidden}
             bind:this={cards[index]}
-            aria-label={game.name}
+            aria-label="{game.name}, {detail(game)}"
             onclick={() => handleClick(game, index)}
             oncontextmenu={(event) => handleContextMenu(event, game, index)}
           >
-            <span class="cover" style:background={cover ? undefined : placeholderArt(game.name)}>
-              {#if cover}
-                <img src={cover} alt="" draggable="false" loading="lazy" decoding="async" onerror={() => onBroken(cover)} />
-              {:else}
-                <span class="cover-name">{game.name}</span>
-              {/if}
-              {#if game.id === runningGameId}
-                <span class="badge"><span class="live-dot"></span>Now playing</span>
-              {:else if game.download}
+            {#if focused}
+              <span class="lit" aria-hidden="true" style:background={cover ? `center / cover url("${cover}")` : placeholderArt(game.name)}></span>
+            {/if}
+            <span class="art" style:background={cover ? undefined : placeholderArt(game.name)}>
+              <span class="pic">
+                {#if cover}
+                  <img src={cover} alt="" draggable="false" loading="lazy" decoding="async" onerror={() => onBroken(cover)} />
+                {:else}
+                  <span class="cover-name">{game.name}</span>
+                {/if}
+              </span>
+              {#if game.download && game.id !== runningGameId}
                 <DownloadProgress download={game.download} />
-              {:else if !game.installed}
-                <span class="badge muted">
-                  <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18a4.5 4.5 0 0 1-.5-9A6 6 0 0 1 18 8a4 4 0 0 1 0 8" /><path d="M12 12v8M9 17l3 3 3-3" /></svg>
-                  Not installed
-                </span>
               {/if}
             </span>
-            <span class="name">{game.name}</span>
-            <span class="detail" class:live={game.id === runningGameId}>{detail(game)}</span>
+            <span class="caption">
+              <span class="name">{game.name}</span>
+              <span class="detail">{detail(game)}</span>
+            </span>
           </button>
         {/each}
       </div>
     </div>
   {/if}
+
+  <aside aria-label="Library filters">
+    {#each sidebar as item, index (item.kind === "filter" ? item.filter.id : item.kind === "sort" ? item.sort : "search")}
+      {#if item.kind === "sort" && sidebar[index - 1]?.kind !== "sort"}
+        <h2>Sort by</h2>
+      {/if}
+      <button
+        type="button"
+        class="row"
+        class:search={item.kind === "search"}
+        class:on={item.kind === "filter" && item.filter.id === activeFilter}
+        class:focused={index === focusedControl}
+        aria-pressed={item.kind === "filter" ? item.filter.id === activeFilter : item.kind === "sort" ? item.sort === sort : undefined}
+        bind:this={controls[index]}
+        onclick={() => (item.kind === "search" && search ? onClearSearch() : onControl(item))}
+      >
+        {#if item.kind === "search"}
+          <span class="text">
+            <Icon name="search" size={32} />
+            <span class="query">{search ? `“${search}”` : "Search"}</span>
+          </span>
+          {#if search}
+            <span class="glyph"><Icon name="close" size={24} /></span>
+          {:else}
+            <span class="glyph" aria-hidden="true">
+              {#if mode === "playstation"}
+                <svg viewBox="0 0 24 24"><path d="M6.4 6.4h11.2v11.2H6.4z" /></svg>
+              {:else}
+                {SEARCH_GLYPHS[mode]}
+              {/if}
+            </span>
+          {/if}
+        {:else if item.kind === "filter"}
+          <span class="text">{item.filter.label}</span>
+          <span class="count">{item.filter.count}</span>
+        {:else}
+          <span class="text">{SORT_LABELS[item.sort]}</span>
+          {#if item.sort === sort}
+            <span class="check"><Icon name="check" size={30} /></span>
+          {/if}
+        {/if}
+      </button>
+    {/each}
+  </aside>
 </section>
 
 <style>
   .library {
-    flex: 1;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 24px;
-    margin-top: 36px;
+    position: absolute;
+    inset: 0;
   }
 
-  .toolbar {
-    display: flex;
-    align-items: flex-end;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 16px 32px;
-  }
-
-  .title {
-    display: flex;
-    align-items: baseline;
-    gap: 14px;
-  }
-
-  h1 {
-    margin: 0;
-    font-size: 44px;
-    font-weight: 700;
-    letter-spacing: -0.03em;
-  }
-
-  .count {
-    font-size: 17px;
-    color: var(--text-tertiary);
-  }
-
-  .controls {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
-  }
-
-  .chip {
-    height: 40px;
-    padding: 0 18px;
-    border-radius: 999px;
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    background: rgba(255, 255, 255, 0.08);
-    font-size: 15px;
-    font-weight: 500;
-    cursor: pointer;
-    transition:
-      background 0.15s ease,
-      color 0.15s ease,
-      box-shadow 0.15s ease;
-  }
-
-  .chip.active {
-    background: var(--text);
-    border-color: var(--text);
-    color: var(--bg);
-    font-weight: 600;
-  }
-
-  .chip.focused {
-    box-shadow:
-      0 0 0 3px var(--bg),
-      0 0 0 5px var(--text);
-  }
-
-  .sort {
-    margin-left: 12px;
-  }
-
-  .chip.icon {
-    width: 40px;
-    padding: 0;
-    display: grid;
-    place-items: center;
-    margin-right: 12px;
-    color: var(--text-secondary);
-  }
-
-  .search-chip {
-    align-self: center;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    height: 32px;
-    padding: 0 12px 0 14px;
-    border: 0;
-    border-radius: 999px;
-    background: var(--text);
-    color: var(--bg);
-    font-size: 15px;
-    font-weight: 600;
-    cursor: pointer;
-  }
-
+  /* Covers scroll under the top bar and the hints, and fade there. */
   .scroller {
-    flex: 1;
-    min-height: 0;
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
     overflow-y: auto;
-    margin: 0 -28px;
-    padding: 28px 28px 48px;
+    /* The left edge is the screen's: the light of the first column passes behind the filters. */
+    padding: 1.68rem 0.6rem 2.2rem 4.8rem;
     scrollbar-width: none;
   }
 
@@ -287,56 +231,98 @@
     display: none;
   }
 
+  .library::before,
+  .library::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    z-index: 3;
+    pointer-events: none;
+  }
+
+  .library::before {
+    top: 0;
+    height: 1.64rem;
+    background: linear-gradient(180deg, var(--bg) 0, var(--bg) 1.14rem, rgba(11, 11, 13, 0));
+    opacity: 0;
+    transition: opacity 0.2s ease;
+  }
+
+  .library.scrolled::before {
+    opacity: 1;
+  }
+
+  .library::after {
+    bottom: 0;
+    height: 2.2rem;
+    background: linear-gradient(0deg, var(--bg) 0, var(--bg) 1.16rem, rgba(11, 11, 13, 0.82) 1.5rem, rgba(11, 11, 13, 0) 2.2rem);
+  }
+
   .grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
-    gap: 36px 24px;
+    grid-template-columns: repeat(auto-fill, 2.4rem);
+    column-gap: 0.4rem;
+    row-gap: 0.44rem;
   }
 
   .card {
+    position: relative;
+    width: 2.4rem;
+    height: 4.42rem;
     padding: 0;
     border: 0;
     background: none;
     text-align: left;
-    display: flex;
-    flex-direction: column;
-    gap: 18px;
+    color: rgba(255, 255, 255, 0.86);
     cursor: pointer;
-    scroll-margin: 32px;
+    scroll-margin: 1.68rem 0 2.2rem;
   }
 
   .card:focus-visible {
     outline: none;
   }
 
-  .cover {
-    position: relative;
-    aspect-ratio: 2 / 3;
-    border-radius: 14px;
+  .card.focused {
+    color: var(--text);
+  }
+
+  .lit,
+  .art {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 2.4rem;
+    height: 3.6rem;
+  }
+
+  /* The light stays behind every cover, the neighbours' included. */
+  .lit {
+    z-index: 0;
+    filter: blur(0.52rem) saturate(1.6) brightness(1.35);
+    transform: scale(1.24);
+    animation: light 0.28s ease;
+  }
+
+  .art {
+    z-index: 1;
+    border-radius: 0.18rem;
     overflow: hidden;
+    transition:
+      transform 0.28s var(--ease),
+      box-shadow 0.28s ease;
+  }
+
+  .pic {
+    position: absolute;
+    inset: 0;
     display: flex;
     align-items: flex-end;
-    background: #1c1c1e;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
-    transform-origin: center bottom;
-    transition:
-      transform 0.25s var(--ease),
-      box-shadow 0.25s var(--ease);
+    filter: brightness(0.74);
+    transition: filter 0.28s ease;
   }
 
-  .card.focused .cover {
-    transform: scale(1.05);
-    box-shadow:
-      0 0 0 3px var(--bg),
-      0 0 0 6px var(--text),
-      0 20px 40px rgba(0, 0, 0, 0.55);
-  }
-
-  .card.hidden-game {
-    opacity: 0.55;
-  }
-
-  .cover img {
+  img {
     position: absolute;
     inset: 0;
     width: 100%;
@@ -344,45 +330,47 @@
     object-fit: cover;
   }
 
+  .focused .art {
+    z-index: 4;
+    transform: scale(1.1);
+    box-shadow:
+      var(--ring),
+      var(--lift);
+  }
+
+  .focused .pic {
+    filter: none;
+  }
+
+  .hidden-game .art {
+    opacity: 0.6;
+  }
+
   .cover-name {
     position: relative;
-    padding: 16px;
-    font-size: 17px;
-    font-weight: 800;
-    line-height: 1.15;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: #fff;
+    padding: 0.2rem;
+    font-size: 0.29rem;
+    font-weight: 700;
   }
 
-  .badge {
+  .caption {
     position: absolute;
-    top: 10px;
-    left: 10px;
+    left: 0;
+    top: 3.8rem;
+    width: 2.4rem;
     display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 4px 10px;
-    border-radius: 999px;
-    background: rgba(10, 10, 12, 0.8);
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--live-text);
+    flex-direction: column;
+    transition: transform 0.28s var(--ease);
   }
 
-  .badge.muted {
-    color: var(--text-secondary);
-  }
-
-  .live-dot {
-    width: 6px;
-    height: 6px;
-    border-radius: 999px;
-    background: var(--live);
+  .focused .caption {
+    z-index: 4;
+    transform: translateY(0.2rem);
   }
 
   .name {
-    font-size: 15px;
+    font-size: 0.25rem;
+    line-height: 0.32rem;
     font-weight: 600;
     white-space: nowrap;
     overflow: hidden;
@@ -390,18 +378,152 @@
   }
 
   .detail {
-    margin-top: -14px;
-    font-size: 13px;
-    color: var(--text-tertiary);
+    font-size: 0.23rem;
+    line-height: 0.3rem;
+    font-weight: 500;
+    opacity: 0.84;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
-  .detail.live {
-    color: var(--live-text);
+  aside {
+    position: absolute;
+    z-index: 4;
+    left: 0.56rem;
+    top: 1.6rem;
+    bottom: 1.2rem;
+    width: 3.48rem;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+
+  aside::-webkit-scrollbar {
+    display: none;
+  }
+
+  .row {
+    flex: none;
+    height: 0.6rem;
+    padding: 0 0.24rem;
+    border: 0;
+    border-radius: 0.18rem;
+    background: transparent;
+    color: var(--text-secondary);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.16rem;
+    font-size: 0.29rem;
+    font-weight: 500;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .search {
+    margin-bottom: 0.28rem;
+  }
+
+  .row.on {
+    background: rgba(255, 255, 255, 0.16);
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  .row.focused {
+    background: #fff;
+    color: var(--bg);
+  }
+
+  .row:focus-visible {
+    outline: none;
+  }
+
+  .text {
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 0.16rem;
+  }
+
+  .query {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .count {
+    font-size: 0.25rem;
+    font-weight: 500;
+    opacity: 0.84;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .check {
+    margin-right: -0.06rem;
+  }
+
+  .glyph {
+    flex: none;
+    width: 0.4rem;
+    height: 0.4rem;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.2);
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.23rem;
+    font-weight: 600;
+  }
+
+  .glyph svg {
+    width: 0.24rem;
+    height: 0.24rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.6;
+    stroke-linejoin: round;
+  }
+
+  .focused .glyph {
+    background: rgba(11, 11, 13, 0.12);
+    color: var(--bg);
+  }
+
+  h2 {
+    margin: 0.32rem 0 0.1rem;
+    padding: 0 0.24rem;
+    font-size: 0.23rem;
+    line-height: 0.3rem;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.62);
   }
 
   .empty {
-    margin: 48px 0;
-    font-size: 17px;
-    color: var(--text-tertiary);
+    position: absolute;
+    left: 4.8rem;
+    top: 1.68rem;
+    margin: 0;
+    font-size: 0.31rem;
+    color: var(--text-secondary);
+  }
+
+  /* Forced colors drop the gradients: solid bands keep the covers off the bar and the hints. */
+  @media (forced-colors: active) {
+    .library::before,
+    .library::after {
+      forced-color-adjust: none;
+      height: 1.14rem;
+      background: Canvas;
+    }
+  }
+
+  @keyframes light {
+    from {
+      opacity: 0;
+    }
   }
 </style>

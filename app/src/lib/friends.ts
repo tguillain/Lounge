@@ -48,3 +48,24 @@ export const nothingConnected = (results: Record<FriendNetwork, FriendsResult>):
 export const stillLoading = (results: Record<FriendNetwork, FriendsResult>): boolean =>
   Object.values(results).some((result) => result.status === "loading") &&
   Object.values(results).every((result) => result.status === "loading" || result.status === "not-configured");
+
+/** What the controller can reach in Home's friends column, from top to bottom:
+ *  never a button that only a mouse could press. */
+export type FriendsItem =
+  | { kind: "friend"; friend: Friend }
+  | { kind: "connect"; network: FriendNetwork }
+  | { kind: "retry"; network: FriendNetwork };
+
+export const friendsItems = (friends: Friend[], needsSetup: boolean, problems: FriendsProblem[]): FriendsItem[] =>
+  needsSetup
+    ? [
+        { kind: "connect", network: "steam" },
+        { kind: "connect", network: "psn" },
+      ]
+    : [
+        ...friends.map((friend) => ({ kind: "friend" as const, friend })),
+        ...problems.flatMap(({ network }) => [
+          { kind: "retry" as const, network },
+          { kind: "connect" as const, network },
+        ]),
+      ];

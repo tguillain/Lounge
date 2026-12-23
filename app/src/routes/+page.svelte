@@ -7,10 +7,11 @@
   import { settingsLines, stepValue } from "$lib/game-settings";
   import GameDetail from "$lib/components/GameDetail.svelte";
   import ScreenshotViewer from "$lib/components/ScreenshotViewer.svelte";
-  import BatteryIndicator from "$lib/components/BatteryIndicator.svelte";
+  import TopBar from "$lib/components/TopBar.svelte";
+  import EmptyHome, { type EmptyAction } from "$lib/components/EmptyHome.svelte";
   import FriendsPanel from "$lib/components/FriendsPanel.svelte";
   import GameMenu, { type MenuItem } from "$lib/components/GameMenu.svelte";
-  import Hints, { type Hint } from "$lib/components/Hints.svelte";
+  import Hints, { type Hint, type HintAction } from "$lib/components/Hints.svelte";
   import HomeHero from "$lib/components/HomeHero.svelte";
   import LaunchOverlay from "$lib/components/LaunchOverlay.svelte";
   import LibraryView from "$lib/components/LibraryView.svelte";
@@ -22,6 +23,10 @@
   import StatsView from "$lib/components/StatsView.svelte";
   import {
     backToGame,
+    getArtColor,
+    getStores,
+    type ArtColor,
+    type Stores,
     bringLoungeBack,
     checkForUpdate,
     connectPsn,
@@ -86,20 +91,33 @@
     toggleFullscreen,
     watchDualSense,
   } from "$lib/api";
-  import { clockLabel, greeting, placeholderArt } from "$lib/format";
-  import { friendsProblems, homeFriends, nothingConnected, readyFriends, stillLoading } from "$lib/friends";
+  import { clockLabel, placeholderArt } from "$lib/format";
+  import { demo } from "$lib/demo";
+  import {
+    friendsItems,
+    friendsProblems,
+    homeFriends,
+    isOnline,
+    nothingConnected,
+    readyFriends,
+    stillLoading,
+    type FriendsItem,
+  } from "$lib/friends";
   import { mostPlayed, type StatsPeriod } from "$lib/stats";
   import { pulse, updateDualSense, watchGamepads } from "$lib/input/gamepad";
+  import { waitingTakesBack } from "$lib/waiting";
+  import { previewPlayersExtras } from "$lib/preview-library";
   import type { InputMode, PadAction } from "$lib/input/gamepad-mapping";
   import {
     availableFilters,
     DEFAULT_SORT,
     filterGames,
     moveInGrid,
-    nextSort,
+    sidebarItems,
     sortGames,
     type LibraryFilter,
     type LibrarySort,
+    type SidebarItem,
   } from "$lib/library";
   import { settingsRows, type SettingsRow, type SteamKeyState } from "$lib/settings";
   import { playSound, soundFor } from "$lib/sounds";
@@ -169,13 +187,16 @@
   const FRIENDS_REFRESH_MS = 60_000;
   const VISIBLE_FRIENDS = 5;
   const UPDATE_CHECK_MS = 6 * 60 * 60 * 1000;
+  const REFRESH_SHOWN_MS = 600;
+  /** Long enough for a list to finish scrolling to the focus. */
+  const FOCUS_SETTLE_MS = 350;
   const LIGHTBAR_DELAY_MS = 150;
   const ACHIEVEMENTS_DELAY_MS = 300;
 
   let library = $state<LibraryState>({ status: "loading" });
   let view = $state<View>("home");
-  let now = $state(new Date());
-  let inputMode = $state<InputMode>("keyboard");
+  let now = $state(demo?.now ?? new Date());
+  let inputMode = $state<InputMode>(demo?.pad ?? "keyboard");
   let launching = $state<Game | null>(null);
   let launchError = $state<string | null>(null);
   let runningGameId = $state<string | null>(null);
@@ -187,7 +208,12 @@
   let friendsResult = $state<FriendsResult>({ status: "loading" });
   let psnResult = $state<FriendsResult>({ status: "loading" });
   let friendIndex = $state(0);
+  let emptyIndex = $state(0);
+  let refreshing = $state(false);
+  let stores = $state<Stores | null>(null);
+  const artColors = new SvelteMap<string, ArtColor>();
   let connectDialog = $state<FriendNetwork | null>(null);
+  let connectDialogElement = $state<ReturnType<typeof ConnectDialog>>();
   const keyDialogOpen = $derived(connectDialog !== null);
 
   let libraryFilter = $state<LibraryFilter>("all");
@@ -291,8 +317,13 @@
   const friendProblems = $derived(friendsProblems(friendResults));
   const friendsLoading = $derived(stillLoading(friendResults));
   const friendsNotConnected = $derived(nothingConnected(friendResults));
-  const friendsNeedSetup = $derived(friendsNotConnected || (visibleFriends.length === 0 && friendProblems.length > 0));
-  const focusedFriend = $derived<Friend | null>(homeZone === "friends" ? (visibleFriends[friendIndex] ?? null) : null);
+  const friendItems = $derived(friendsItems(visibleFriends, friendsNotConnected, friendProblems));
+  const onlineCount = $derived(allFriends.filter(isOnline).length);
+  const focusedItem = $derived<FriendsItem | null>(homeZone === "friends" ? (friendItems[friendIndex] ?? null) : null);
+  const focusedFriend = $derived<Friend | null>(focusedItem?.kind === "friend" ? focusedItem.friend : null);
+  const sidebar = $derived(sidebarItems(filters));
+  /** With no game to show, the filters are the only place to be. */
+  const libraryOnSidebar = $derived(libraryZone === "controls" || libraryGames.length === 0);
 
   const isBroken = (url: string) => brokenImages.has(url);
   const markBroken = (url: string) => brokenImages.add(url);
@@ -369,6 +400,27 @@
 
   const heroUrl = $derived(selected ? usableImage(selected.images.hero) : null);
 
+  /** The image the focused card shows and projects: covers in the library, wide art elsewhere. */
+  const glowArt = $derived(
+    lightbarGame
+      ? ((view === "library" ? lightbarGame.images.cover : null) ?? lightbarGame.images.header ?? lightbarGame.images.hero)
+      : null,
+  );
+  const glowKey = $derived(lightbarGame ? `${lightbarGame.id} ${glowArt}` : "");
+
+  $effect(() => {
+    const game = lightbarGame;
+    const art = glowArt;
+    const key = glowKey;
+    if (game && !artColors.has(key)) {
+      getArtColor(game, art)
+        .then((color) => artColors.set(key, color))
+        .catch(() => {});
+    }
+  });
+
+  const glow = $derived(artColors.get(glowKey) ?? [255, 255, 255]);
+
   const feedback = () => {
     if (inputMode === "keyboard" || preferences?.vibration === false) {
       return;
@@ -396,7 +448,10 @@
 
   const refreshFriends = async () => {
     [friendsResult, psnResult] = await Promise.all([settle(loadFriends), settle(loadPsnFriends)]);
-    friendIndex = Math.min(friendIndex, Math.max(0, visibleFriends.length - 1));
+    friendIndex = Math.min(friendIndex, Math.max(0, friendItems.length - 1));
+    if (friendItems.length === 0) {
+      homeZone = "shelf";
+    }
   };
 
   const saveKey = async (key: string) => {
@@ -435,7 +490,7 @@
       await setFriendPinned(friend.id, pinned);
       const others = preferences.pinnedFriends.filter((id) => id !== friend.id);
       preferences = { ...preferences, pinnedFriends: pinned ? [...others, friend.id] : others };
-      friendIndex = Math.max(0, visibleFriends.findIndex((shown) => shown.id === friend.id));
+      friendIndex = Math.max(0, friendItems.findIndex((item) => item.kind === "friend" && item.friend.id === friend.id));
       feedback();
     } catch (error) {
       launchError = `Couldn't ${pinned ? "pin" : "unpin"} ${friend.name}: ${error}`;
@@ -544,6 +599,22 @@
       owned = await loadOwnedGames();
     } catch (error) {
       owned = { status: "failed", message: String(error) };
+    }
+  };
+
+  const refreshEmpty = async () => {
+    if (refreshing) {
+      return;
+    }
+    refreshing = true;
+    const seen = new Promise((done) => setTimeout(done, REFRESH_SHOWN_MS));
+    const found = getStores()
+      .then((next) => (stores = next))
+      .catch(() => {});
+    await Promise.all([refreshLibrary(), refreshOwned(), found, seen]);
+    refreshing = false;
+    if (!allGames.some((game) => game.installed)) {
+      showNotice("Checked again: no installed game yet.");
     }
   };
 
@@ -853,6 +924,7 @@
           settings: detailGame.store === "switch" && detailGame.installed,
           players: detailGame.installed && (detailGame.store === "switch" || controllers.length > 1),
           folder: detailGame.installed && shownDetails.status === "ready" && shownDetails.installDir !== null,
+          installing: detailGame.download !== null && detailGame.download.kind !== "update",
         })
       : [],
   );
@@ -864,18 +936,14 @@
     }
     if (action === "play") {
       if (game.store === "switch" && !game.installed) {
-        if (game.download?.kind === "convert") {
-          showNotice(`${game.name} is converting. Open More to stop it.`);
-        } else {
-          startConversion(game);
-        }
+        startConversion(game);
       } else if (!game.installed) {
         openInstall(game);
-      } else if (game.download?.kind === "install") {
-        showNotice(`${game.name} is still downloading in Steam.`);
       } else {
         playOrReturn(game);
       }
+    } else if (action === "else") {
+      goToTab("home");
     } else if (action === "achievements") {
       openAchievements(game);
     } else if (action === "settings") {
@@ -1467,10 +1535,22 @@
     libraryIndex = 0;
   };
 
-  const cycleSort = () => {
-    librarySort = nextSort(librarySort);
-    libraryIndex = 0;
+  const useControl = (item: SidebarItem) => {
+    if (item.kind === "search") {
+      openSearch();
+    } else if (item.kind === "filter") {
+      selectFilter(item.filter.id);
+    } else {
+      librarySort = item.sort;
+      libraryIndex = 0;
+    }
+    controlIndex = Math.max(0, sidebar.findIndex((entry) => sameControl(entry, item)));
   };
+
+  const sameControl = (a: SidebarItem, b: SidebarItem) =>
+    a.kind === b.kind &&
+    (a.kind !== "filter" || (b.kind === "filter" && a.filter.id === b.filter.id)) &&
+    (a.kind !== "sort" || (b.kind === "sort" && a.sort === b.sort));
 
   const setSearch = (query: string) => {
     searchQuery = query;
@@ -1542,34 +1622,122 @@
     }
   };
 
+  const activateFriendsItem = (item: FriendsItem) => {
+    if (item.kind === "friend") {
+      if (item.friend.joinUri) {
+        join(item.friend);
+      }
+    } else if (item.kind === "connect") {
+      connectDialog = item.network;
+    } else {
+      refreshFriends();
+    }
+  };
+
   const runFriendsAction = (action: PadAction) => {
-    if (action === "up") {
-      friendIndex = Math.max(0, friendIndex - 1);
-    } else if (action === "down") {
-      if (friendIndex >= visibleFriends.length - 1) {
+    if (action === "up" || action === "down") {
+      if (action === "down" && friendIndex >= friendItems.length - 1) {
         homeZone = "shelf";
-      } else {
-        friendIndex += 1;
+        feedback();
+        return;
+      }
+      const next = Math.max(0, friendIndex + (action === "down" ? 1 : -1));
+      if (next !== friendIndex) {
+        friendIndex = next;
+        feedback();
       }
     } else if (action === "left" || action === "back") {
       homeZone = "shelf";
-    } else if (action === "confirm") {
-      if (friendsNeedSetup) {
-        connectDialog = friendProblems[0]?.network ?? "steam";
-      } else if (focusedFriend?.joinUri) {
-        join(focusedFriend);
-      }
+    } else if (action === "confirm" && focusedItem) {
+      activateFriendsItem(focusedItem);
     } else if (action === "options" && focusedFriend) {
       togglePin(focusedFriend);
     }
   };
 
+  const sheetOpen = $derived(
+    Boolean(menuGame || powerOpen || playersGame || settingsGame || installTarget || connectDialog || launching || searchOpen),
+  );
+  /** A sheet or a dialog holds the controller: nothing behind it is lit. */
+  const covered = $derived(sheetOpen && (!searchOpen || searchWithKeys));
+  const waitingBack = $derived(waitingTakesBack({ waiting: waitingInstall !== null, sheetOpen, view }));
+
+  const emptyHome = $derived.by<{ title: string; body: string; actions: EmptyAction[] } | null>(() => {
+    if (library.status === "loading") {
+      return { title: "Loading your library…", body: "", actions: [] };
+    }
+    if (library.status === "error") {
+      return { title: "Couldn't read your library", body: library.message, actions: [{ label: "Try Again", run: refreshLibrary }] };
+    }
+    if (selected) {
+      return null;
+    }
+    if (allGames.some((game) => game.installed)) {
+      return {
+        title: "All your games are hidden",
+        body: "Open the Library to bring some back to Home.",
+        actions: [{ label: "Open Library", run: () => switchView("library") }],
+      };
+    }
+    const onMac = switchSetup?.available ?? false;
+    const actions: EmptyAction[] = [{ label: refreshing ? "Refreshing…" : "Refresh", run: refreshEmpty }];
+    if (allGames.length > 0) {
+      actions.push({ label: "Open Library", run: () => switchView("library") });
+    } else if (!onMac && steamKeyState === "missing") {
+      actions.push({ label: "Connect Steam", run: () => (connectDialog = "steam") });
+    } else if (onMac) {
+      actions.push({ label: "Choose Folders", run: openSettings });
+    }
+    return {
+      title: "No games installed yet",
+      body: onMac
+        ? "Add a Switch game to your games folder, or a dump to convert, and it lights up here."
+        : allGames.length === 0 && steamKeyState === "missing"
+          ? "Install a game from Steam or Epic Games and it lights up here, or connect Steam to see the games you already own."
+          : "Install a game from Steam or Epic Games and it lights up here.",
+      actions,
+    };
+  });
+
+  const storeLines = $derived.by(() => {
+    if (library.status !== "ready" || allGames.some((game) => game.installed)) {
+      return [];
+    }
+    if (switchSetup?.available) {
+      return [{ name: "Switch", status: "No games in your folder" }];
+    }
+    if (!stores) {
+      return [];
+    }
+    const status = (found: boolean) => (found ? "No games installed" : "Not found");
+    return [
+      { name: "Steam", status: status(stores.steam) },
+      { name: "Epic Games", status: status(stores.epic) },
+    ];
+  });
+
+  const runEmptyAction = (action: PadAction) => {
+    const actions = emptyHome?.actions ?? [];
+    if (action === "left" || action === "right") {
+      const next = Math.max(0, Math.min(actions.length - 1, emptyIndex + (action === "right" ? 1 : -1)));
+      if (next !== emptyIndex) {
+        emptyIndex = next;
+        feedback();
+      }
+    } else if (action === "confirm") {
+      actions[Math.min(emptyIndex, actions.length - 1)]?.run();
+    }
+  };
+
   const runHomeAction = (action: PadAction) => {
-    if (homeZone === "friends") {
+    if (emptyHome) {
+      runEmptyAction(action);
+    } else if (homeZone === "friends") {
       runFriendsAction(action);
-    } else if (action === "up" && showFriends && (visibleFriends.length > 0 || friendsNeedSetup)) {
+    } else if (action === "up" && showFriends && friendItems.length > 0) {
       homeZone = "friends";
       friendIndex = 0;
+      feedback();
     } else if (action === "left" || action === "right") {
       moveSelection(action === "right" ? 1 : -1);
     } else if (action === "down") {
@@ -1582,17 +1750,18 @@
   };
 
   const runControlsAction = (action: PadAction) => {
-    const lastControl = filters.length;
-    if (action === "left" || action === "right") {
-      controlIndex = Math.max(0, Math.min(lastControl, controlIndex + (action === "right" ? 1 : -1)));
-    } else if (action === "down") {
-      libraryZone = "grid";
-    } else if (action === "confirm") {
-      if (controlIndex === lastControl) {
-        cycleSort();
-      } else {
-        selectFilter(filters[controlIndex].id);
+    if (action === "up" || action === "down") {
+      const next = Math.max(0, Math.min(sidebar.length - 1, controlIndex + (action === "down" ? 1 : -1)));
+      if (next !== controlIndex) {
+        controlIndex = next;
+        feedback();
       }
+    } else if (action === "right" && libraryGames.length > 0) {
+      libraryZone = "grid";
+      feedback();
+    } else if (action === "confirm" && sidebar[controlIndex]) {
+      libraryZone = "controls";
+      useControl(sidebar[controlIndex]);
     } else if (action === "back") {
       leaveLibrary();
     }
@@ -1606,16 +1775,24 @@
     }
   };
 
+  const toSidebar = () => {
+    libraryZone = "controls";
+    controlIndex = Math.max(
+      0,
+      sidebar.findIndex((item) => item.kind === "filter" && item.filter.id === libraryFilter),
+    );
+    feedback();
+  };
+
   const runLibraryAction = (action: PadAction) => {
-    if (libraryZone === "controls") {
+    if (libraryOnSidebar) {
       runControlsAction(action);
       return;
     }
     if (action === "left" || action === "right" || action === "up" || action === "down") {
       const move = moveInGrid(libraryIndex, action, libraryColumns, libraryGames.length);
-      if (move.leftTop || libraryGames.length === 0) {
-        libraryZone = "controls";
-        controlIndex = Math.max(0, filters.findIndex((filter) => filter.id === libraryFilter));
+      if (move.leftEdge) {
+        toSidebar();
       } else if (move.index !== libraryIndex) {
         libraryIndex = move.index;
         feedback();
@@ -1655,13 +1832,11 @@
       runInstallAction(action);
       return;
     }
-    if (waitingInstall && action === "back") {
-      stopWaitingForInstall();
-      return;
-    }
     if (keyDialogOpen) {
       if (action === "back") {
         connectDialog = null;
+      } else {
+        connectDialogElement?.act(action);
       }
       return;
     }
@@ -1697,6 +1872,10 @@
       runSearchAction(action);
       return;
     }
+    if (action === "back" && waitingBack) {
+      stopWaitingForInstall();
+      return;
+    }
     if (view === "achievements") {
       runAchievementsAction(action);
       return;
@@ -1717,12 +1896,33 @@
       openSettings();
     } else if (view === "home") {
       runHomeAction(action);
+    } else if (library.status !== "ready") {
+      runEmptyAction(action);
     } else if (view === "stats") {
       runStatsAction(action);
     } else {
       runLibraryAction(action);
     }
   };
+
+  let banner = $state<HTMLElement>();
+  let bannerTop = $state(false);
+
+  $effect(() => {
+    if (!waitingInstall) {
+      return;
+    }
+    focusKey();
+    detailSpot;
+    const settled = setTimeout(() => {
+      const focused = document.querySelector(".screen .focused");
+      if (focused && banner) {
+        const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+        bannerTop = focused.getBoundingClientRect().bottom > window.innerHeight - 1.4 * rem - banner.offsetHeight;
+      }
+    }, FOCUS_SETTLE_MS);
+    return () => clearTimeout(settled);
+  });
 
   const openLayers = () =>
     (view === "settings" || view === "achievements" ? 1 : 0) +
@@ -1738,6 +1938,7 @@
     [
       view,
       homeZone,
+      emptyIndex,
       selectedIndex,
       friendIndex,
       libraryZone,
@@ -1779,6 +1980,13 @@
     }
   };
 
+  /** A page scrolling under a still pointer also raises the event: only real moves count. */
+  const notePointer = (event: PointerEvent) => {
+    if (event.movementX !== 0 || event.movementY !== 0) {
+      pointerUsed = true;
+    }
+  };
+
   const handleKeydown = (event: KeyboardEvent) => {
     inputMode = "keyboard";
     if (keyDialogOpen) {
@@ -1813,21 +2021,33 @@
     }
   };
 
-  const hints = $derived.by<Hint[]>(() => {
+  const settingsHint = $derived<Hint>({ action: "menu", label: "Settings", side: "end", dot: update.state === "available" });
+  const powerHint = $derived<Hint[]>(runningGameId ? [] : [{ action: "power", label: "Control Center", side: "end" }]);
+
+  /** The last thing used: with the pad, the hints are the design's own. */
+  let pointerUsed = $state(false);
+  const atDesk = $derived(inputMode === "keyboard" || pointerUsed);
+
+  const screenHints = $derived.by<Hint[]>(() => {
+    // These sheets carry their own reminders.
+    if (menuGame || powerOpen || playersGame || settingsGame || launching) {
+      return [];
+    }
+    if (connectDialog) {
+      return [
+        { action: "confirm", label: "Select" },
+        { action: "back", label: "Close" },
+      ];
+    }
     if (installTarget) {
       return [
-        { action: "navigate", label: "Move" },
         { action: "confirm", label: installIndex === 0 ? "Continue in Steam" : "Cancel" },
         { action: "back", label: "Cancel" },
       ];
     }
-    if (waitingInstall) {
-      return [{ action: "back", label: "Stop waiting" }];
-    }
     if (searchOpen) {
       return searchWithKeys
         ? [
-            { action: "navigate", label: "Move" },
             { action: "confirm", label: "Type" },
             { action: "search", label: "Delete" },
             { action: "menu", label: "Done" },
@@ -1846,23 +2066,26 @@
     }
     if (view === "detail") {
       const choice = detailSpot.row === "actions" ? detailActionList[detailSpot.index] : null;
+      const installing = detailActionList[0] === "else";
       const confirmLabel =
         detailSpot.row === "pictures"
           ? "View"
-          : choice === "play"
-            ? detailGame?.id === runningGameId
-              ? "Back to game"
-              : detailGame?.installed === false
-                ? "Install"
-                : "Play"
-            : choice === "options"
-              ? "More"
+          : installing
+            ? "Select"
+            : choice === "play"
+              ? detailGame?.id === runningGameId
+                ? "Back to game"
+                : detailGame?.installed === false
+                  ? detailGame.store === "switch"
+                    ? "Convert"
+                    : "Install"
+                  : "Play"
               : "Open";
       return [
-        { action: "navigate", label: "Move" },
         { action: "confirm", label: confirmLabel },
         { action: "options", label: "Options" },
         { action: "back", label: "Back" },
+        ...(atDesk ? [settingsHint, ...powerHint] : []),
       ];
     }
     if (view === "achievements") {
@@ -1872,6 +2095,7 @@
         ...(focused && isSecret(focused) && !revealedAchievements.has(focused.id) ? [{ action: "confirm" as const, label: "Reveal" }] : []),
         ...(shownAchievements.status === "failed" ? [{ action: "confirm" as const, label: "Try again" }] : []),
         { action: "back", label: "Back" },
+        ...(atDesk ? [settingsHint, ...powerHint] : []),
       ];
     }
     if (view === "settings" && capturingShortcut) {
@@ -1880,55 +2104,126 @@
     if (view === "settings") {
       const row = rows[settingsIndex];
       return [
-        { action: "navigate", label: "Navigate" },
         ...(row && !(row.kind === "action" && row.inert)
-          ? [{ action: "confirm" as const, label: row.kind === "toggle" ? "Turn on or off" : row.kind === "path" ? row.value : row.action === "update" ? (row.value ?? "Select") : "Select" }]
+          ? [{ action: "confirm" as const, label: row.kind === "toggle" ? "Turn on or off" : row.kind === "path" ? "Choose" : row.action === "update" ? (row.value ?? "Select") : "Select" }]
           : []),
         { action: "back", label: "Back" },
+        ...(atDesk ? powerHint : []),
       ];
     }
     if (view === "stats") {
       return [
-        { action: "navigate", label: "Move" },
-        ...(focusedStatsGame ? [{ action: "confirm" as const, label: "Open game" }] : []),
+        ...(focusedStatsGame ? [{ action: "confirm" as const, label: "Open" }] : []),
         { action: "back", label: "Home" },
-        { action: "menu", label: "Settings" },
+        settingsHint,
+        ...(atDesk ? powerHint : []),
       ];
     }
     if (view === "library") {
       return [
-        { action: "navigate", label: "Navigate" },
-        {
-          action: "confirm",
-          label: libraryZone === "controls" ? "Select" : "Details",
-        },
-        { action: "options", label: "Options" },
-        { action: "search", label: "Search" },
-        ...(searchQuery ? [{ action: "back" as const, label: "Clear search" }] : [{ action: "tabs" as const, label: "Home" }]),
-        { action: "menu", label: "Settings" },
+        { action: "confirm", label: libraryOnSidebar ? "Select" : "Open" },
+        ...(libraryOnSidebar ? [] : [{ action: "options" as const, label: "Options" }]),
+        { action: "back", label: searchQuery ? "Clear search" : "Home" },
+        settingsHint,
+        ...(atDesk ? powerHint : []),
+        { action: "fullscreen", label: "Full screen", side: "end" },
       ];
+    }
+    const tail: Hint[] = [settingsHint, ...powerHint, { action: "fullscreen", label: "Full screen", side: "end" }];
+    if (emptyHome) {
+      const action = emptyHome.actions[Math.min(emptyIndex, emptyHome.actions.length - 1)];
+      return [...(action ? [{ action: "confirm" as const, label: action.label }] : []), ...tail];
     }
     if (homeZone === "friends") {
       return [
-        { action: "navigate", label: "Navigate" },
-        ...(friendsNeedSetup ? [{ action: "confirm" as const, label: "Connect" }] : []),
+        ...(focusedItem && focusedItem.kind !== "friend" ? [{ action: "confirm" as const, label: "Select" }] : []),
         ...(focusedFriend?.joinUri ? [{ action: "confirm" as const, label: "Join" }] : []),
         ...(focusedFriend ? [{ action: "options" as const, label: pinnedFriends.has(focusedFriend.id) ? "Unpin" : "Pin" }] : []),
         { action: "back", label: "Back to games" },
+        ...tail,
       ];
     }
     return [
-      { action: "navigate", label: "Navigate" },
       { action: "confirm", label: selectedIsRunning ? "Back to game" : "Play" },
+      { action: "down", label: "Game Page" },
+      ...(showFriends && friendItems.length > 0 ? [{ action: "up" as const, label: "Friends" }] : []),
       { action: "options", label: "Options" },
-      { action: "tabs", label: "Library" },
-      { action: "menu", label: "Settings" },
-      ...(runningGameId ? [] : [{ action: "power" as const, label: "Control Center" }]),
-      { action: "fullscreen", label: "Full screen" },
+      ...tail,
     ];
   });
 
+  /** The banner carries ○ while it means "Stop waiting". */
+  const hints = $derived(waitingBack ? screenHints.filter((hint) => hint.action !== "back") : screenHints);
+
+  /** The hints are buttons too, for the mouse: Settings and Control Center live there. */
+  const pressHint = (action: HintAction) => {
+    if (action === "fullscreen") {
+      toggleFullscreen();
+    } else if (action !== "navigate" && action !== "tabs") {
+      act(action);
+    }
+  };
+
+  /** Puts the browser preview on one screen of the design. */
+  const stage = async () => {
+    const scene = demo?.scene;
+    if (!scene) {
+      return;
+    }
+    await Promise.all([refreshLibrary(), refreshOwned(), refreshFriends(), refreshHistory()]);
+    if (scene === "library") {
+      view = "library";
+      libraryIndex = Math.max(0, libraryGames.findIndex((game) => game.name === "The Depths"));
+    } else if (scene === "game" || scene === "installing") {
+      view = "library";
+      openDetail(installedGames.find((game) => game.name === (scene === "game" ? "The Depths" : "Glass City") || (scene === "game" && game.id === "preview:The Depths")) ?? null);
+    } else if (scene === "stats") {
+      goToTab("stats");
+    } else if (scene === "settings") {
+      openSettings();
+    } else if (scene === "achievements") {
+      if (selected) {
+        openAchievements(selected);
+      }
+    } else if (scene === "friends") {
+      homeZone = "friends";
+    } else if (scene === "search") {
+      openSearch();
+    } else if (scene === "menu") {
+      openMenu(selected);
+    } else if (scene === "connect") {
+      connectDialog = "steam";
+    } else if (scene === "viewer") {
+      openDetail(selected);
+      await new Promise((done) => setTimeout(done, 500));
+      detailSpot = { row: "pictures", index: 0 };
+      viewerIndex = 0;
+    } else if (scene === "players" && selected) {
+      await openPlayers(selected);
+      if (demo?.controllers) {
+        playersJoin = previewPlayersExtras.join;
+        playersLayout = [1];
+        playersRow = "join";
+        phoneLink = previewPlayersExtras.phones;
+      }
+    } else if (scene === "install") {
+      const owned = allGames.find((game) => !game.installed);
+      if (owned) {
+        openInstall(owned);
+      }
+    } else if (scene === "power") {
+      openPower();
+    } else if (scene === "emptysearch") {
+      switchView("library");
+      setSearch("zzz");
+    }
+  };
+
   onMount(() => {
+    getStores()
+      .then((found) => (stores = found))
+      .catch(() => {});
+    stage();
     refreshLibrary();
     refreshOwned();
     refreshFriends();
@@ -1937,11 +2232,12 @@
 
     const stopGamepads = watchGamepads((action, family) => {
       inputMode = family;
+      pointerUsed = false;
       act(action);
     });
 
     const clock = setInterval(() => {
-      if (document.visibilityState === "visible") {
+      if (document.visibilityState === "visible" && !demo?.now) {
         now = new Date();
       }
     }, CLOCK_REFRESH_MS);
@@ -1997,6 +2293,7 @@
 
     const stopPowerButton = onPowerButton((family) => {
       inputMode = family === "xbox" ? "xbox" : "playstation";
+      pointerUsed = false;
       act("power");
     });
 
@@ -2062,245 +2359,192 @@
 
 <svelte:window
   onkeydown={handleKeydown}
+  onpointermove={notePointer}
   onpointerdown={() => (inputMode = "keyboard")}
   oncontextmenu={(event) => event.preventDefault()}
 />
 
-<div class="screen">
-  {#if view === "library" || view === "settings" || view === "stats"}
-    <div class="ambient" aria-hidden="true"></div>
-  {/if}
-  {#if view === "achievements" && achievementsGame}
+<div class="screen" style:--glow={glow.join(", ")}>
+  {#if view === "home" && selected}
+    {#key selected.id}
+      <div class="hero-art" style:background={heroUrl ? undefined : placeholderArt(selected.name)}>
+        {#if heroUrl}
+          <img src={heroUrl} alt="" decoding="async" onerror={() => markBroken(heroUrl)} />
+        {/if}
+      </div>
+    {/key}
+    <div class="scrim home"></div>
+  {:else if view === "home"}
+    <div class="scrim nothing"></div>
+  {:else if view === "detail" && detailGame}
+    {@const art = usableImage(detailGame.images.hero)}
+    {@const installing = detailGame.download && detailGame.download.kind !== "update" ? detailGame.download : null}
+    <div class="hero-art" class:unlit={installing} style:background={art ? undefined : placeholderArt(detailGame.name)}>
+      {#if art}
+        <img src={art} alt="" decoding="async" onerror={() => markBroken(art)} />
+      {/if}
+    </div>
+    {#if installing}
+      <!-- The artwork lights up from the left as the game downloads. -->
+      <div class="hero-art reveal" style:--done={(installing.percent ?? 0) / 100} style:background={art ? undefined : placeholderArt(detailGame.name)}>
+        {#if art}
+          <img src={art} alt="" decoding="async" />
+        {/if}
+      </div>
+    {/if}
+    <div class="scrim" class:detail={!installing} class:installing></div>
+  {:else if view === "achievements" && achievementsGame}
     {@const art = usableImage(achievementsGame.images.hero)}
-    <div class="hero-art faded" style:background={placeholderArt(achievementsGame.name)}>
+    <div class="hero-art faded" style:background={art ? undefined : placeholderArt(achievementsGame.name)}>
       {#if art}
         <img src={art} alt="" decoding="async" onerror={() => markBroken(art)} />
       {/if}
     </div>
     <div class="scrim deep"></div>
   {/if}
-  {#if view === "detail" && detailGame}
-    {@const art = usableImage(detailGame.images.hero)}
-    <div class="hero-art tall" style:background={placeholderArt(detailGame.name)}>
-      {#if art}
-        <img src={art} alt="" decoding="async" onerror={() => markBroken(art)} />
-      {/if}
-    </div>
-    <div class="scrim detail"></div>
-  {/if}
-  {#if view === "home" && selected}
-    {#key selected.id}
-      <div class="hero-art" style:background={placeholderArt(selected.name)}>
-        {#if heroUrl}
-          <img src={heroUrl} alt="" decoding="async" onerror={() => markBroken(heroUrl)} />
-        {/if}
-      </div>
-    {/key}
-    <div class="scrim"></div>
-  {/if}
 
-  <div class="layout">
-    <header class="top-bar">
-      <span class="greeting">{greeting(now)}</span>
-      <nav aria-label="Main navigation">
-        <button type="button" class="tab" class:active={currentTab === "home"} aria-current={currentTab === "home" ? "page" : undefined} onclick={() => goToTab("home")}>
-          Home
-        </button>
-        <button
-          type="button"
-          class="tab"
-          class:active={currentTab === "library"}
-          aria-current={currentTab === "library" ? "page" : undefined}
-          onclick={() => goToTab("library")}
-        >
-          Library
-        </button>
-        <button
-          type="button"
-          class="tab"
-          class:active={currentTab === "stats"}
-          aria-current={currentTab === "stats" ? "page" : undefined}
-          onclick={() => goToTab("stats")}
-        >
-          Stats
-        </button>
-      </nav>
-      <div class="top-right">
-        <BatteryIndicator />
-        <span class="clock">{clockLabel(now)}</span>
-        <button type="button" class="settings-button" class:active={powerOpen} aria-label="Control Center" onclick={openPower}>
-          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v9" /><path d="M6.4 6.4a8 8 0 1 0 11.2 0" /></svg>
-        </button>
-        <button
-          type="button"
-          class="settings-button"
-          class:active={view === "settings"}
-          class:has-update={update.state === "available"}
-          aria-label={update.state === "available" ? "Settings, update available" : "Settings"}
-          aria-current={view === "settings" ? "page" : undefined}
-          onclick={() => (view === "settings" ? closeSettings() : openSettings())}
-        >
-          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z" />
-            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-          </svg>
-        </button>
-      </div>
-    </header>
+  {#if view === "settings"}
+    <SettingsView
+      {rows}
+      focusedIndex={covered ? -1 : settingsIndex}
+      note={settingsNote}
+      onFocus={(index) => (settingsIndex = index)}
+      onActivate={activateSetting}
+    />
+  {:else if view === "detail" && detailGame}
+    <GameDetail
+      game={detailGame}
+      details={shownDetails}
+      achievements={achievementsOf(detailGame)}
+      friends={detailFriends}
+      sessions={playHistory}
+      running={detailGame.id === runningGameId}
+      {now}
+      error={launchError}
+      actions={detailActionList}
+      spot={viewerIndex === null && !covered ? detailSpot : null}
+      {isBroken}
+      onBroken={markBroken}
+      onFocus={(spot) => (detailSpot = spot)}
+      onAction={runDetailChoice}
+      onOpenPicture={(index) => {
+        detailSpot = { row: "pictures", index };
+        viewerIndex = index;
+      }}
+    />
+  {:else if view === "achievements" && achievementsGame}
+    <AchievementsView
+      game={achievementsGame}
+      result={shownAchievements}
+      achievements={orderedAchievements}
+      focusedIndex={covered ? -1 : achievementIndex}
+      revealed={revealedAchievements}
+      onFocus={(index) => (achievementIndex = index)}
+      onActivate={activateAchievement}
+      onRetry={() => achievementsGame && fetchAchievements(achievementsGame, true)}
+    />
+  {:else if view === "stats" && library.status === "ready"}
+    <StatsView
+      games={allGames}
+      sessions={playHistory}
+      {now}
+      period={statsPeriod}
+      focusedIndex={covered ? null : statsIndex}
+      {isBroken}
+      onBroken={markBroken}
+      onFocus={(index) => (statsIndex = index)}
+      onOpen={openDetail}
+      onPeriod={setStatsPeriod}
+    />
+  {:else if view === "library" && library.status === "ready"}
+    <LibraryView
+      games={libraryGames}
+      {sidebar}
+      activeFilter={libraryFilter}
+      sort={librarySort}
+      focusedIndex={covered || libraryOnSidebar ? null : libraryIndex}
+      focusedControl={!covered && libraryOnSidebar ? controlIndex : null}
+      {runningGameId}
+      search={searchQuery}
+      {now}
+      mode={inputMode}
+      {isBroken}
+      onBroken={markBroken}
+      onControl={useControl}
+      onClearSearch={() => setSearch("")}
+      onFocusGame={(index) => {
+        libraryZone = "grid";
+        libraryIndex = index;
+      }}
+      onActivate={openDetail}
+      onOptions={openMenu}
+      onColumns={(columns) => (libraryColumns = columns)}
+    />
+  {:else if emptyHome}
+    <EmptyHome
+      title={emptyHome.title}
+      body={emptyHome.body}
+      actions={emptyHome.actions}
+      focusedIndex={covered ? -1 : Math.min(emptyIndex, emptyHome.actions.length - 1)}
+      heading={switchSetup?.available ? "On this Mac" : "On this PC"}
+      stores={storeLines}
+      onFocus={(index) => (emptyIndex = index)}
+    />
+  {:else if selected}
+    <HomeHero
+      game={selected}
+      running={selectedIsRunning}
+      {now}
+      error={launchError}
+      achievements={achievementsOf(selected)}
+      onAchievements={() => selected && openAchievements(selected)}
+      {isBroken}
+      onBroken={markBroken}
+    />
+    {#if showFriends}
+      <FriendsPanel
+        items={friendItems}
+        {onlineCount}
+        pinned={pinnedFriends}
+        loading={friendsLoading}
+        needsSetup={friendsNotConnected}
+        problems={friendProblems}
+        focusedIndex={!covered && homeZone === "friends" ? friendIndex : null}
+        onActivate={activateFriendsItem}
+        onTogglePin={togglePin}
+      />
+    {/if}
 
-    {#if view === "settings"}
-      <SettingsView
-        {rows}
-        focusedIndex={settingsIndex}
-        note={settingsNote}
-        onFocus={(index) => (settingsIndex = index)}
-        onActivate={activateSetting}
-      />
-    {:else if view === "detail" && detailGame}
-      <GameDetail
-        game={detailGame}
-        details={shownDetails}
-        achievements={achievementsOf(detailGame)}
-        friends={detailFriends}
-        sessions={playHistory}
-        running={detailGame.id === runningGameId}
-        {now}
-        error={launchError}
-        actions={detailActionList}
-        spot={viewerIndex === null ? detailSpot : null}
-        {isBroken}
-        onBroken={markBroken}
-        onFocus={(spot) => (detailSpot = spot)}
-        onAction={runDetailChoice}
-        onOpenPicture={(index) => {
-          detailSpot = { row: "pictures", index };
-          viewerIndex = index;
-        }}
-      />
-    {:else if view === "achievements" && achievementsGame}
-      <AchievementsView
-        game={achievementsGame}
-        result={shownAchievements}
-        achievements={orderedAchievements}
-        focusedIndex={achievementIndex}
-        revealed={revealedAchievements}
-        onFocus={(index) => (achievementIndex = index)}
-        onActivate={activateAchievement}
-        onRetry={() => achievementsGame && fetchAchievements(achievementsGame, true)}
-      />
-    {:else if library.status === "loading"}
-      <section class="message" aria-live="polite">
-        <p class="message-title">Loading your library…</p>
-      </section>
-    {:else if library.status === "error"}
-      <section class="message" role="alert">
-        <p class="message-title">Couldn't read your library</p>
-        <p class="message-body">{library.message}</p>
-        <button type="button" class="secondary" onclick={refreshLibrary}>Try again</button>
-      </section>
-    {:else if view === "stats"}
-      <StatsView
-        games={allGames}
-        sessions={playHistory}
-        {now}
-        period={statsPeriod}
-        focusedIndex={statsIndex}
-        {isBroken}
-        onBroken={markBroken}
-        onFocus={(index) => (statsIndex = index)}
-        onOpen={openDetail}
-        onPeriod={setStatsPeriod}
-      />
-    {:else if view === "library"}
-      <LibraryView
-        games={libraryGames}
-        {filters}
-        activeFilter={libraryFilter}
-        sort={librarySort}
-        focusedIndex={libraryZone === "grid" ? libraryIndex : null}
-        focusedControl={libraryZone === "controls" ? controlIndex : null}
+    <section class="shelf" aria-label="Recently played">
+      <h2>Recently Played</h2>
+      <Shelf
+        games={homeGames}
+        {selectedIndex}
+        active={!covered && homeZone === "shelf"}
         {runningGameId}
-        search={searchQuery}
-        {now}
         {isBroken}
         onBroken={markBroken}
-        onFilter={selectFilter}
-        onCycleSort={cycleSort}
-        onSearch={openSearch}
-        onClearSearch={() => setSearch("")}
-        onFocusGame={(index) => {
-          libraryZone = "grid";
-          libraryIndex = index;
+        onSelect={(index) => {
+          homeZone = "shelf";
+          selectedIndex = index;
         }}
-        onActivate={openDetail}
-        onOptions={openMenu}
-        onColumns={(columns) => (libraryColumns = columns)}
+        onLaunch={playOrReturn}
+        onOptions={(index) => {
+          selectedIndex = index;
+          openMenu(homeGames[index] ?? null);
+        }}
       />
-    {:else if !selected && allGames.length > 0}
-      <section class="message">
-        <p class="message-title">All your games are hidden</p>
-        <p class="message-body">Open the Library to bring some back to Home.</p>
-        <button type="button" class="secondary" onclick={() => switchView("library")}>Open Library</button>
-      </section>
-    {:else if !selected}
-      <section class="message">
-        <p class="message-title">No installed games found</p>
-        <p class="message-body">Install a game on Steam or Epic Games, then refresh.</p>
-        <button type="button" class="secondary" onclick={refreshLibrary}>Refresh</button>
-      </section>
-    {:else}
-      <div class="main-row">
-        <HomeHero
-          game={selected}
-          running={selectedIsRunning}
-          {now}
-          error={launchError}
-          achievements={achievementsOf(selected)}
-          onAchievements={() => selected && openAchievements(selected)}
-          {isBroken}
-          onBroken={markBroken}
-          onPrimary={() => selected && playOrReturn(selected)}
-        />
-        {#if showFriends}
-          <FriendsPanel
-            friends={visibleFriends}
-            pinned={pinnedFriends}
-            loading={friendsLoading}
-            needsSetup={friendsNotConnected}
-            problems={friendProblems}
-            focusedIndex={homeZone === "friends" && !friendsNeedSetup ? friendIndex : null}
-            panelFocused={homeZone === "friends" && friendsNeedSetup}
-            onConnect={(network) => (connectDialog = network)}
-            onRetry={refreshFriends}
-            onJoin={join}
-            onTogglePin={togglePin}
-          />
-        {/if}
-      </div>
+    </section>
+  {/if}
 
-      <section class="shelf" aria-label="Recently played">
-        <h2>Recently played</h2>
-        <Shelf
-          games={homeGames}
-          {selectedIndex}
-          {runningGameId}
-          {isBroken}
-          onBroken={markBroken}
-          onSelect={(index) => (selectedIndex = index)}
-          onLaunch={playOrReturn}
-          onOptions={(index) => {
-            selectedIndex = index;
-            openMenu(homeGames[index] ?? null);
-          }}
-        />
-      </section>
-    {/if}
+  <TopBar current={currentTab} mode={inputMode} clock={clockLabel(now)} onTab={goToTab} />
 
-    {#if view === "library" && launchError}
-      <p class="error" role="alert">{launchError}</p>
-    {/if}
+  {#if view === "library" && launchError}
+    <p class="error" role="alert">{launchError}</p>
+  {/if}
 
-    <Hints mode={inputMode} {hints} />
+  <div class="hints-bar" class:over={connectDialog !== null || installTarget !== null || (view === "detail" && viewerIndex !== null)}>
+    <Hints mode={inputMode} {hints} onPress={pressHint} />
   </div>
 
   {#if searchOpen}
@@ -2338,23 +2582,30 @@
   {/if}
 
   {#if waitingInstall}
-    <section class="waiting" aria-live="polite">
+    <section class="waiting surface" class:top={bannerTop} bind:this={banner} aria-live="polite">
       <span class="spinner" aria-hidden="true"></span>
       <span class="waiting-text">
         <strong>Waiting for Steam</strong>
         <span>Pick a drive and confirm in Steam's window, with ✕ in Steam's controller mode or a click. Lounge comes back once the download starts.</span>
       </span>
-      <button type="button" class="waiting-stop" onclick={stopWaitingForInstall}>Stop waiting</button>
+      {#if waitingBack}
+        <div class="stop">
+          <Hints mode={inputMode} hints={[{ action: "back", label: "Stop waiting" }]} onPress={stopWaitingForInstall} />
+        </div>
+      {:else}
+        <button type="button" class="btn" onclick={stopWaitingForInstall}>Stop waiting</button>
+      {/if}
     </section>
   {/if}
 
   {#if notice}
-    <p class="notice" role="status">{notice}</p>
+    <p class="notice surface" role="status">{notice}</p>
   {/if}
 
   {#if connectDialog}
     {@const network = connectDialog}
     <ConnectDialog
+      bind:this={connectDialogElement}
       {network}
       connected={(network === "steam" ? friendsResult : psnResult).status !== "not-configured"}
       onSave={network === "steam" ? saveKey : savePsn}
@@ -2377,6 +2628,7 @@
       phones={phoneLink}
       mode={inputMode}
       note={playersNote}
+      onHint={pressHint}
       onToggleJoin={togglePlayersJoin}
       onClose={closePlayers}
     />
@@ -2392,6 +2644,7 @@
       onFocus={(index) => (gameSettingsIndex = index)}
       onActivate={activateGameSettingLine}
       onStep={stepGameSetting}
+      onHint={pressHint}
       onClose={closeGameSettings}
     />
   {/if}
@@ -2404,6 +2657,7 @@
       mode={inputMode}
       onFocus={(index) => (menuIndex = index)}
       onClose={closeMenu}
+      onHint={pressHint}
     />
   {/if}
 
@@ -2416,6 +2670,7 @@
       note={powerNote ?? powerConfirmation?.note ?? outputsHint}
       onFocus={(index) => (powerIndex = index)}
       onClose={closePower}
+      onHint={pressHint}
     />
   {/if}
 
@@ -2426,6 +2681,7 @@
       logoUrl={usableImage(launching.images.logo)}
       background={placeholderArt(launching.name)}
       mode={inputMode}
+      onHint={pressHint}
     />
   {/if}
 </div>
@@ -2437,24 +2693,14 @@
     overflow: hidden;
   }
 
-  .ambient {
+  .hero-art,
+  .scrim {
     position: absolute;
-    inset: 0 0 auto 0;
-    height: 70vh;
-    background:
-      radial-gradient(40% 70% at 10% 0%, rgba(94, 92, 230, 0.4) 0%, transparent 100%),
-      radial-gradient(36% 60% at 48% 0%, rgba(255, 55, 95, 0.2) 0%, transparent 100%),
-      radial-gradient(40% 70% at 90% 0%, rgba(100, 210, 255, 0.26) 0%, transparent 100%),
-      radial-gradient(30% 50% at 70% 20%, rgba(191, 90, 242, 0.22) 0%, transparent 100%);
-    mask-image: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, 0.5) 50%, transparent 100%);
-    animation: fade-in 0.5s var(--ease);
+    inset: 0;
   }
 
   .hero-art {
-    position: absolute;
-    inset: 0 0 auto 0;
-    height: 78vh;
-    animation: fade-in 0.5s var(--ease);
+    animation: fade-in 0.28s ease;
   }
 
   .hero-art img {
@@ -2465,191 +2711,95 @@
   }
 
   .hero-art.faded {
-    height: 100vh;
-    filter: blur(28px) saturate(1.2);
+    filter: blur(0.4rem) saturate(1.2);
     transform: scale(1.08);
     opacity: 0.55;
   }
 
-  .hero-art.tall {
-    height: 100vh;
+  .hero-art.unlit {
+    filter: grayscale(0.9) brightness(0.3);
+  }
+
+  .hero-art.reveal {
+    --edge: calc(var(--gutter) + (100vw - 2 * var(--gutter)) * var(--done));
+    mask-image: linear-gradient(90deg, #000 calc(var(--edge) - 0.45rem), transparent calc(var(--edge) + 0.45rem));
+  }
+
+  .scrim.home {
+    background:
+      linear-gradient(180deg, rgba(11, 11, 13, 0.62) 0, rgba(11, 11, 13, 0.3) 1.1rem, rgba(11, 11, 13, 0) 2rem),
+      linear-gradient(0deg, var(--bg) 0, var(--bg) 1.3rem, rgba(11, 11, 13, 0.97) 3.3rem, rgba(11, 11, 13, 0.8) 4.5rem, rgba(11, 11, 13, 0.2) 6.4rem, rgba(11, 11, 13, 0) 7.6rem),
+      linear-gradient(90deg, rgba(11, 11, 13, 0.72) 0, rgba(11, 11, 13, 0.42) 6.2rem, rgba(11, 11, 13, 0) 10.8rem),
+      linear-gradient(270deg, rgba(11, 11, 13, 0.74) 0, rgba(11, 11, 13, 0.56) 4.2rem, rgba(11, 11, 13, 0) 7.2rem);
   }
 
   .scrim.detail {
     background:
-      linear-gradient(90deg, rgba(10, 10, 12, 0.94) 0%, rgba(10, 10, 12, 0.7) 40%, rgba(10, 10, 12, 0.1) 75%),
-      linear-gradient(0deg, var(--bg) 0%, rgba(10, 10, 12, 0.92) 38%, rgba(10, 10, 12, 0) 65%);
+      linear-gradient(180deg, rgba(11, 11, 13, 0.62) 0, rgba(11, 11, 13, 0.3) 1.1rem, rgba(11, 11, 13, 0) 2rem),
+      linear-gradient(0deg, var(--bg) 0, rgba(11, 11, 13, 0.94) 3rem, rgba(11, 11, 13, 0.8) 4.9rem, rgba(11, 11, 13, 0.08) 6.6rem, rgba(11, 11, 13, 0) 7.2rem),
+      linear-gradient(90deg, rgba(11, 11, 13, 0.82) 0, rgba(11, 11, 13, 0.62) 7rem, rgba(11, 11, 13, 0) 11.8rem);
+  }
+
+  .scrim.installing {
+    background:
+      linear-gradient(180deg, rgba(11, 11, 13, 0.62) 0, rgba(11, 11, 13, 0.3) 1.1rem, rgba(11, 11, 13, 0) 2rem),
+      linear-gradient(0deg, var(--bg) 0, rgba(11, 11, 13, 0.92) 2rem, rgba(11, 11, 13, 0.5) 3.3rem, rgba(11, 11, 13, 0) 4.8rem),
+      linear-gradient(90deg, rgba(11, 11, 13, 0.88) 0, rgba(11, 11, 13, 0.8) 6.2rem, rgba(11, 11, 13, 0.62) 8.4rem, rgba(11, 11, 13, 0) 11rem);
   }
 
   .scrim.deep {
-    background: linear-gradient(180deg, rgba(10, 10, 12, 0.55) 0%, rgba(10, 10, 12, 0.85) 45%, var(--bg) 100%);
+    background: linear-gradient(180deg, rgba(11, 11, 13, 0.55) 0%, rgba(11, 11, 13, 0.85) 45%, var(--bg) 100%);
   }
 
-  .scrim {
-    position: absolute;
-    inset: 0;
-    background:
-      linear-gradient(90deg, rgba(10, 10, 12, 0.92) 0%, rgba(10, 10, 12, 0.6) 38%, rgba(10, 10, 12, 0) 70%),
-      linear-gradient(0deg, var(--bg) 0%, var(--bg) 22%, rgba(10, 10, 12, 0.7) 40%, rgba(10, 10, 12, 0) 65%);
-  }
-
-  .layout {
-    --page-gutter: 64px;
-    position: relative;
-    height: 100%;
-    padding: 36px var(--page-gutter) 32px;
-    display: flex;
-    flex-direction: column;
-  }
-
-  .top-bar {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-    align-items: center;
-  }
-
-  .greeting,
-  .clock {
-    font-size: 17px;
-    font-weight: 600;
-  }
-
-  .top-right {
-    justify-self: end;
-    display: flex;
-    align-items: center;
-    gap: 16px;
-  }
-
-  .clock {
-    font-variant-numeric: tabular-nums;
-  }
-
-  .settings-button {
-    width: 40px;
-    height: 40px;
-    border: 0;
-    border-radius: 999px;
-    background: transparent;
-    display: grid;
-    place-items: center;
-    color: var(--text-secondary);
-    cursor: pointer;
-    position: relative;
-    transition:
-      background 0.15s ease,
-      color 0.15s ease;
-  }
-
-  .settings-button.has-update::after {
-    content: "";
-    position: absolute;
-    top: 7px;
-    right: 7px;
-    width: 9px;
-    height: 9px;
-    border-radius: 999px;
-    background: var(--live);
-    box-shadow: 0 0 0 2px var(--bg);
-  }
-
-  .settings-button:hover {
-    background: var(--glass);
-    color: var(--text);
-  }
-
-  .settings-button.active {
-    background: var(--text);
-    color: var(--bg);
-  }
-
-  nav {
-    display: flex;
-    gap: 4px;
-    padding: 5px;
-    border-radius: 999px;
-    background: rgba(28, 28, 32, 0.7);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-  }
-
-  .tab {
-    padding: 10px 22px;
-    border: 0;
-    border-radius: 999px;
-    background: transparent;
-    font-size: 15px;
-    font-weight: 500;
-    cursor: pointer;
-    transition:
-      background 0.2s ease,
-      color 0.2s ease;
-  }
-
-  .tab.active {
-    background: var(--text);
-    color: var(--bg);
-    font-weight: 600;
-  }
-
-  .main-row {
-    flex: 1;
-    min-height: 0;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 48px;
+  /* The only light of an empty room, on the button in focus. */
+  .scrim.nothing {
+    background: radial-gradient(9rem 5.6rem at 1.9rem calc(100% - 5.6rem), rgba(255, 255, 255, 0.13) 0, rgba(255, 255, 255, 0.045) 45%, rgba(255, 255, 255, 0) 100%);
   }
 
   .shelf {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 1.53rem;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 0.3rem;
   }
 
-  h2 {
-    margin: 0;
-    font-size: 20px;
+  .shelf h2 {
+    position: relative;
+    z-index: 3;
+    margin: 0 var(--gutter);
+    font-size: 0.29rem;
+    line-height: 0.36rem;
     font-weight: 600;
   }
 
-  .secondary {
-    height: 58px;
-    padding: 0 34px;
-    border-radius: 999px;
-    background: var(--glass);
-    border: 1px solid var(--glass-border);
-    font-size: 18px;
-    font-weight: 600;
-    cursor: pointer;
+  .hints-bar {
+    position: absolute;
+    z-index: 5;
+    left: var(--gutter);
+    right: var(--gutter);
+    bottom: 0.6rem;
+    pointer-events: none;
   }
 
-  .message {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 12px;
-    text-align: center;
+  .hints-bar :global(.hint) {
+    pointer-events: auto;
   }
 
-  .message-title {
-    margin: 0;
-    font-size: 24px;
-    font-weight: 600;
-  }
-
-  .message-body {
-    margin: 0 0 12px;
-    max-width: 480px;
-    font-size: 16px;
-    color: var(--text-tertiary);
+  .hints-bar.over {
+    z-index: 32;
   }
 
   .error {
-    margin: 0 0 12px;
-    font-size: 15px;
-    color: #ff8a80;
+    position: absolute;
+    z-index: 5;
+    left: var(--gutter);
+    bottom: 1.1rem;
+    margin: 0;
+    font-size: 0.25rem;
+    color: var(--danger);
   }
 
   @keyframes fade-in {
@@ -2658,31 +2808,44 @@
     }
   }
 
+  /* Over the page, under every sheet. */
   .waiting {
+    /* Opaque: it can sit over a title or a cover. */
+    background: #1e1e22;
     position: fixed;
-    z-index: 25;
+    z-index: 9;
     left: 50%;
-    bottom: 72px;
-    width: min(760px, calc(100vw - 48px));
-    box-sizing: border-box;
-    padding: 18px 22px;
-    border-radius: 20px;
-    background: rgba(28, 28, 32, 0.94);
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+    bottom: 1.3rem;
+    width: 13rem;
+    padding: 0.32rem 0.4rem;
     transform: translateX(-50%);
     display: flex;
     align-items: center;
-    gap: 16px;
+    gap: 0.28rem;
+  }
+
+  .waiting.top {
+    top: 1.3rem;
+    bottom: auto;
+  }
+
+  .stop :global(.hints) {
+    height: 0.64rem;
+  }
+
+  .stop :global(.hint) {
+    height: 0.64rem;
+    padding: 0 0.3rem 0 0.14rem;
+    border-radius: 0.32rem;
+    background: var(--fill);
   }
 
   .spinner {
     flex-shrink: 0;
-    width: 32px;
-    height: 32px;
-    box-sizing: border-box;
-    border-radius: 999px;
-    border: 3px solid rgba(255, 255, 255, 0.15);
+    width: 0.56rem;
+    height: 0.56rem;
+    border-radius: 50%;
+    border: 0.05rem solid rgba(255, 255, 255, 0.15);
     border-top-color: var(--text);
     animation: spin 0.9s linear infinite;
   }
@@ -2692,41 +2855,30 @@
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 3px;
-    font-size: 14px;
+    gap: 0.04rem;
+    font-size: 0.25rem;
     color: var(--text-secondary);
   }
 
   .waiting-text strong {
-    font-size: 16px;
+    font-size: 0.29rem;
     color: var(--text);
   }
 
-  .waiting-stop {
-    flex-shrink: 0;
-    height: 40px;
-    padding: 0 16px;
-    border-radius: 999px;
-    border: 1px solid rgba(255, 255, 255, 0.16);
-    background: rgba(255, 255, 255, 0.08);
-    font-size: 14px;
-    font-weight: 600;
-    cursor: pointer;
+  .waiting .btn {
+    height: 0.64rem;
+    font-size: 0.25rem;
   }
 
   .notice {
     position: fixed;
     z-index: 26;
-    top: 96px;
-    right: 64px;
-    max-width: 420px;
+    top: 1.4rem;
+    right: var(--gutter);
+    max-width: 7rem;
     margin: 0;
-    padding: 14px 18px;
-    border-radius: 16px;
-    background: rgba(28, 28, 32, 0.94);
-    border: 1px solid rgba(48, 209, 88, 0.35);
-    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
-    font-size: 15px;
+    padding: 0.24rem 0.32rem;
+    font-size: 0.25rem;
     font-weight: 600;
   }
 

@@ -14,7 +14,9 @@ use crate::steam;
 
 const OWNED_GAMES_URL: &str = "https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/";
 const STORE_ITEMS_URL: &str = "https://api.steampowered.com/IStoreBrowseService/GetItems/v1/";
-const STORE_ASSETS_BASE: &str = "https://shared.cloudflare.steamstatic.com/store_item_assets/";
+/// Not `shared.cloudflare.steamstatic.com`: its redirect to this host keeps the
+/// webview from reading the artwork's color.
+const STORE_ASSETS_BASE: &str = "https://shared.steamstatic.com/store_item_assets/";
 const STORE_BATCH: usize = 40;
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -260,7 +262,7 @@ mod tests {
         assert!(images.cover.unwrap().ends_with("library_capsule.jpg"));
         assert_eq!(
             images.hero.as_deref(),
-            Some("https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/2807960/7165682c/library_hero.jpg?t=1794335892")
+            Some("https://shared.steamstatic.com/store_item_assets/steam/apps/2807960/7165682c/library_hero.jpg?t=1794335892")
         );
         assert!(images.header.unwrap().ends_with("/2807960/header.jpg"));
         let remote_only = images_for(2807960, None, Some(&store));

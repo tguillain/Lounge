@@ -1,15 +1,30 @@
+/* One design grid: 1rem is 100 px of the 1920×1080 mockups, whatever the
+   window, so the interface keeps its proportions from 720p to 4K. */
+html {
+  font-size: min(calc(100vw / 19.2), calc(100vh / 10.8));
+}
+
 :root {
-  --bg: #0a0a0c;
-  --text: #f5f5f7;
-  --text-secondary: #c7c7cc;
-  --text-tertiary: #aeaeb2;
-  --line: #8e8e93;
-  --glass: rgba(255, 255, 255, 0.1);
-  --glass-strong: rgba(255, 255, 255, 0.14);
-  --glass-border: rgba(255, 255, 255, 0.14);
-  --live: #30d158;
-  --live-text: #7ee2a0;
-  --radius-tile: 16px;
+  --bg: #0b0b0d;
+  --text: #ffffff;
+  --text-strong: rgba(255, 255, 255, 0.88);
+  --text-secondary: rgba(255, 255, 255, 0.82);
+  --text-tertiary: rgba(255, 255, 255, 0.72);
+  --text-dim: rgba(255, 255, 255, 0.55);
+  --fill: rgba(255, 255, 255, 0.17);
+  --fill-soft: rgba(255, 255, 255, 0.1);
+  --line: rgba(255, 255, 255, 0.24);
+  --surface: rgba(30, 30, 34, 0.96);
+  --surface-glass: rgba(30, 30, 34, 0.58);
+  --on: #30d158;
+  --danger: #ff8a80;
+  /* The color of the artwork in focus, set by each screen. */
+  --glow: 255, 255, 255;
+  --ring: 0 0 0 0.03rem #fff;
+  --lift: 0 0.24rem 0.56rem rgba(0, 0, 0, 0.5);
+  --radius-tile: 0.2rem;
+  --radius-panel: 0.36rem;
+  --gutter: 0.8rem;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   color-scheme: dark;
 }
@@ -25,10 +40,15 @@ body {
   overflow: hidden;
   background: var(--bg);
   color: var(--text);
-  font-family: "Inter Variable", -apple-system, "Segoe UI", sans-serif;
-  -webkit-font-smoothing: antialiased;
   user-select: none;
   cursor: default;
+}
+
+body {
+  font-family: "Inter Variable", "Segoe UI Variable Display", "Segoe UI", -apple-system, system-ui, sans-serif;
+  font-size: 0.29rem;
+  line-height: 1.25;
+  -webkit-font-smoothing: antialiased;
 }
 
 button {
@@ -37,8 +57,57 @@ button {
 }
 
 :focus-visible {
-  outline: 3px solid var(--text);
-  outline-offset: 3px;
+  outline: 0.03rem solid var(--text);
+  outline-offset: 0.03rem;
+}
+
+/* The pill button of every screen. A white fill means the controller is here,
+   and it casts the color of the artwork around it. */
+.btn {
+  flex: none;
+  height: 0.76rem;
+  padding: 0 0.36rem;
+  border: 0;
+  border-radius: 0.38rem;
+  background: var(--fill);
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.16rem;
+  font-size: 0.29rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    transform 0.28s var(--ease),
+    background-color 0.16s ease,
+    color 0.16s ease,
+    box-shadow 0.28s ease;
+}
+
+.btn:focus-visible {
+  outline: none;
+}
+
+.btn.focused,
+.btn:focus-visible {
+  background: #fff;
+  color: var(--bg);
+  transform: scale(1.05);
+  box-shadow:
+    0 0 0.9rem 0.14rem rgba(var(--glow), 0.34),
+    0 0.16rem 0.4rem rgba(0, 0, 0, 0.35);
+}
+
+/* Sheets and dialogs, which the mockups don't draw, share one surface. */
+.surface {
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+  box-shadow:
+    inset 0 0.01rem 0 rgba(255, 255, 255, 0.2),
+    inset 0 0 0 0.01rem rgba(255, 255, 255, 0.1),
+    0 0.3rem 0.8rem rgba(0, 0, 0, 0.55);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -46,6 +115,54 @@ button {
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    /* Or the endless ones would flicker at that speed. */
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --surface: #1e1e22;
+    --surface-glass: #1e1e22;
+  }
+
+  * {
+    backdrop-filter: none !important;
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --text-strong: #fff;
+    --text-secondary: #fff;
+    --text-tertiary: rgba(255, 255, 255, 0.92);
+    --text-dim: rgba(255, 255, 255, 0.82);
+    --fill: rgba(255, 255, 255, 0.3);
+    --fill-soft: rgba(255, 255, 255, 0.2);
+    --line: rgba(255, 255, 255, 0.6);
+    --surface: #141416;
+    --surface-glass: #141416;
+    --ring: 0 0 0 0.05rem #fff;
+  }
+
+  .btn:not(.focused):not(:focus-visible) {
+    box-shadow: inset 0 0 0 0.02rem var(--line);
+  }
+}
+
+/* Windows' forced colors drop fills and shadows: the focus is drawn as an outline. */
+@media (forced-colors: active) {
+  .focused:not(:has(.art)),
+  .focused .art,
+  .btn:focus-visible {
+    outline: 0.04rem solid Highlight !important;
+    outline-offset: 0.03rem;
+  }
+
+  /* Rows of a list are clipped by it: their outline is drawn inside. */
+  .row.focused,
+  .list > .focused {
+    outline-offset: -0.06rem !important;
   }
 }

@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   FIRST_DETAIL_SPOT,
-  creditsLine,
   detailActions,
   friendsPlaying,
-  genresLine,
+  aboutParts,
+  installProgress,
   libraryFolder,
   moveDetail,
   notInstalledOnly,
@@ -36,6 +36,10 @@ describe("detailActions", () => {
     expect(detailActions({ achievements: true, folder: true })).toEqual(["play", "achievements", "folder", "options"]);
     expect(detailActions({ achievements: false, folder: false })).toEqual(["play", "options"]);
   });
+
+  it("only offers another game while this one installs", () => {
+    expect(detailActions({ achievements: true, folder: true, installing: true })).toEqual(["else", "options"]);
+  });
 });
 
 describe("moveDetail", () => {
@@ -59,17 +63,19 @@ describe("moveDetail", () => {
   });
 });
 
-describe("store lines", () => {
-  it("keeps the first three genres", () => {
-    expect(genresLine(store)).toBe("Racing · Simulation · Early Access");
-    expect(genresLine({ ...store, genres: [] })).toBeNull();
-    expect(genresLine(null)).toBeNull();
+describe("aboutParts", () => {
+  it("lines up two genres, the studio and the release date", () => {
+    expect(aboutParts(store)).toEqual(["Racing", "Simulation", "BeamNG", "29 May 2015"]);
+    expect(aboutParts({ ...store, genres: [], developers: [] })).toEqual(["29 May 2015"]);
+    expect(aboutParts(null)).toEqual([]);
   });
+});
 
-  it("names the main developer and the release date", () => {
-    expect(creditsLine(store)).toBe("BeamNG · 29 May 2015");
-    expect(creditsLine({ ...store, developers: [] })).toBe("29 May 2015");
-    expect(creditsLine(null)).toBeNull();
+describe("installProgress", () => {
+  it("follows the real download", () => {
+    expect(installProgress({ kind: "install", state: "downloading", percent: 78 }).title).toBe("Installing 78%");
+    expect(installProgress({ kind: "install", state: "paused", percent: 12 }).title).toBe("Paused 12%");
+    expect(installProgress({ kind: "convert", state: "downloading", percent: null }).title).toBe("Converting");
   });
 });
 

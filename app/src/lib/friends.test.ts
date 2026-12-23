@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { friendsProblems, homeFriends, nothingConnected, readyFriends, statusLine, stillLoading } from "./friends";
+import {
+  describe, expect, it } from "vitest";
+import { friendsItems, friendsProblems, homeFriends, nothingConnected, readyFriends, statusLine, stillLoading } from "./friends";
 import type { Friend } from "./types";
 
 const friend = (id: string, presence: Friend["presence"], extra: Partial<Friend> = {}): Friend => ({
@@ -68,5 +69,26 @@ describe("connection states", () => {
     expect(nothingConnected({ steam: off, psn: off })).toBe(true);
     expect(stillLoading({ steam: loading, psn: off })).toBe(true);
     expect(stillLoading({ steam: loading, psn: { status: "ready", friends: [] } })).toBe(false);
+  });
+});
+
+describe("friendsItems", () => {
+  it("offers both networks when neither is connected", () => {
+    expect(friendsItems([], true, [])).toEqual([
+      { kind: "connect", network: "steam" },
+      { kind: "connect", network: "psn" },
+    ]);
+  });
+
+  it("puts the fix for a failing network after the friends, so the controller reaches it", () => {
+    const items = friendsItems([], false, [{ network: "psn", message: "Expired" }]);
+    expect(items).toEqual([
+      { kind: "retry", network: "psn" },
+      { kind: "connect", network: "psn" },
+    ]);
+  });
+
+  it("has nothing to focus when nobody is there and nothing is wrong", () => {
+    expect(friendsItems([], false, [])).toEqual([]);
   });
 });

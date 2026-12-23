@@ -1,12 +1,14 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import GameTile from "./GameTile.svelte";
-  import { SHELF_GAP, firstVisibleCard, shelfLayout } from "$lib/shelf";
+  import { SHELF_GAP, SHELF_GUTTER, firstVisibleCard, shelfLayout } from "$lib/shelf";
   import type { Game } from "$lib/types";
 
   type Props = {
     games: Game[];
     selectedIndex: number;
+    /** False while the controller is elsewhere on Home. */
+    active: boolean;
     runningGameId: string | null;
     isBroken: (url: string) => boolean;
     onBroken: (url: string) => void;
@@ -28,15 +30,18 @@
   const DRAG_THRESHOLD_PX = 6;
   const GLIDE_MS = 180;
 
-  let { games, selectedIndex, runningGameId, isBroken, onBroken, onSelect, onLaunch, onOptions }: Props = $props();
+  let { games, selectedIndex, active, runningGameId, isBroken, onBroken, onSelect, onLaunch, onOptions }: Props = $props();
 
   let viewportWidth = $state(0);
+  let windowWidth = $state(0);
+  let windowHeight = $state(0);
   let offset = $state(0);
   let dragging = $state(false);
   let drag: DragState | null = null;
   let suppressNextClick = false;
 
-  const layout = $derived(shelfLayout(viewportWidth));
+  const unit = $derived(Math.min(windowWidth / 1920, windowHeight / 1080));
+  const layout = $derived(shelfLayout(viewportWidth, unit));
   const maxOffset = () => Math.max(0, (games.length - layout.fullCards) * layout.step);
   const clampOffset = (value: number) => Math.round(Math.min(maxOffset(), Math.max(0, value)));
 
@@ -117,6 +122,8 @@
   };
 </script>
 
+<svelte:window bind:innerWidth={windowWidth} bind:innerHeight={windowHeight} />
+
 <div
   class="viewport"
   class:dragging
@@ -132,14 +139,14 @@
 >
   <div
     class="row"
-    style:transform="translateX({layout.start - offset}px)"
-    style:--tile-width="{layout.tileWidth}px"
-    style:gap="{SHELF_GAP}px"
+    style:transform="translateX({SHELF_GUTTER * unit - offset}px)"
+    style:gap="{SHELF_GAP / 100}rem"
   >
     {#each games as game, index (game.id)}
       <GameTile
         {game}
         selected={index === selectedIndex}
+        focused={active && index === selectedIndex}
         running={game.id === runningGameId}
         {isBroken}
         {onBroken}
@@ -152,9 +159,10 @@
 </div>
 
 <style>
+  /* Tall enough for the light the focused card casts around it. */
   .viewport {
-    margin: 0 calc(-1 * var(--page-gutter, 28px));
-    padding: 22px 0;
+    padding: 1.4rem 0;
+    margin: -1.4rem 0;
     overflow: hidden;
     cursor: grab;
     touch-action: pan-y;

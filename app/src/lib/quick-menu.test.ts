@@ -9,29 +9,27 @@ describe("moveSpot", () => {
     expect(itemAt(FIRST_SPOT)).toBe("lounge");
   });
 
-  it("keeps the column when the rows are the same width", () => {
-    expect(walk("quit", "down")).toBe("output");
-    expect(walk("output", "up")).toBe("quit");
+  it("goes down through the modules", () => {
+    expect(walk("lounge", "down")).toBe("volume");
+    expect(walk("lounge", "down", "down")).toBe("output");
+    expect(walk("output", "down")).toBe("settings");
   });
 
   it("lands on the matching side of a wider or narrower row", () => {
-    expect(walk("volume", "down")).toBe("sleep");
-    expect(walk("shut-down", "up")).toBe("volume");
-    expect(walk("output", "down", "down")).toBe("sleep");
-    expect(walk("quit", "up")).toBe("settings");
-    expect(walk("settings", "down")).toBe("lounge");
+    expect(walk("shut-down", "up")).toBe("output");
+    expect(walk("quit", "down")).toBe("volume");
   });
 
   it("stops at the edges instead of wrapping around", () => {
-    expect(walk("settings", "up")).toBe("settings");
+    expect(walk("lounge", "up")).toBe("lounge");
     expect(walk("sleep", "down")).toBe("sleep");
     expect(walk("lounge", "left")).toBe("lounge");
     expect(walk("shut-down", "right")).toBe("shut-down");
   });
 
   it("moves sideways inside a row", () => {
-    expect(walk("sleep", "right", "right")).toBe("shut-down");
-    expect(walk("mute", "right")).toBe("output");
+    expect(walk("lounge", "right")).toBe("quit");
+    expect(walk("settings", "right", "right", "right")).toBe("shut-down");
   });
 });
 

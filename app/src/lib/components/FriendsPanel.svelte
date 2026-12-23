@@ -1,179 +1,119 @@
 <script lang="ts">
-  import { placeholderArt } from "$lib/format";
-  import { NETWORK_NAMES, isOnline, statusLine, type FriendsProblem } from "$lib/friends";
-  import type { Friend, FriendNetwork } from "$lib/types";
+  import Avatar from "./Avatar.svelte";
+  import Icon from "./Icon.svelte";
+  import { NETWORK_NAMES, isOnline, statusLine, type FriendsItem, type FriendsProblem } from "$lib/friends";
+  import type { Friend } from "$lib/types";
 
   type Props = {
-    friends: Friend[];
+    items: FriendsItem[];
+    onlineCount: number;
     pinned: ReadonlySet<string>;
     loading: boolean;
     needsSetup: boolean;
     problems: FriendsProblem[];
     focusedIndex: number | null;
-    panelFocused: boolean;
-    onConnect: (network: FriendNetwork) => void;
-    onRetry: () => void;
-    onJoin: (friend: Friend) => void;
+    onActivate: (item: FriendsItem) => void;
     onTogglePin: (friend: Friend) => void;
   };
 
-  let { friends, pinned, loading, needsSetup, problems, focusedIndex, panelFocused, onConnect, onRetry, onJoin, onTogglePin }: Props =
-    $props();
+  let { items, onlineCount, pinned, loading, needsSetup, problems, focusedIndex, onActivate, onTogglePin }: Props = $props();
 
-  const onlineCount = $derived(friends.filter(isOnline).length);
+  const buttonLabel = (item: FriendsItem): string => {
+    if (item.kind === "retry") {
+      return "Try Again";
+    }
+    if (item.kind === "connect" && !needsSetup) {
+      return item.network === "steam" ? "Change Key" : "Sign In Again";
+    }
+    return item.kind === "connect" ? `Connect ${NETWORK_NAMES[item.network]}` : "";
+  };
+
+  const indexed = $derived(items.map((item, index) => ({ item, index })));
+  const friendRows = $derived(indexed.flatMap(({ item, index }) => (item.kind === "friend" ? [{ friend: item.friend, index }] : [])));
+  const buttons = $derived(indexed.filter(({ item }) => item.kind !== "friend"));
+  const heading = $derived(
+    loading ? "Looking for friends…" : needsSetup ? "Friends" : onlineCount === 0 ? "Nobody online" : `${onlineCount} ${onlineCount === 1 ? "friend" : "friends"} online`,
+  );
 </script>
 
-<aside class="panel" class:focused={panelFocused} aria-label="Friends">
-  <div class="heading">
-    <h2>Friends</h2>
-    {#if !loading && !needsSetup}
-      <span class="count">{onlineCount === 0 ? "Nobody online" : `${onlineCount} online`}</span>
-    {/if}
-  </div>
+<section class="friends" aria-label="Friends">
+  <h2>{heading}</h2>
 
-  {#if loading}
-    <div class="skeleton" aria-busy="true" aria-label="Loading friends">
-      {#each [0, 1, 2] as row (row)}
-        <span class="skeleton-row"></span>
-      {/each}
-    </div>
-  {:else if needsSetup}
-    <p class="message">See which Steam and PlayStation friends are online, and jump into their Steam games.</p>
-    <div class="buttons">
-      <button type="button" class="action" onclick={() => onConnect("steam")}>Connect Steam</button>
-      <button type="button" class="action ghost" onclick={() => onConnect("psn")}>Connect PlayStation</button>
-    </div>
-  {:else}
-    {#if friends.length === 0 && problems.length === 0}
-      <p class="message">None of your friends are online right now.</p>
-    {/if}
-    {#if friends.length > 0}
-      <ul>
-        {#each friends as friend, index (friend.id)}
-          <li
+  {#if needsSetup}
+    <p class="message">See which Steam and PlayStation friends are online, and join their Steam games.</p>
+  {/if}
+
+  {#if friendRows.length > 0}
+    <ul>
+      {#each friendRows as { friend, index } (friend.id)}
+        <li>
+          <button
+            type="button"
+            class="friend"
             class:focused={index === focusedIndex}
             class:offline={!isOnline(friend)}
+            tabindex="-1"
+            onclick={() => onActivate(items[index])}
             oncontextmenu={(event) => {
               event.preventDefault();
               onTogglePin(friend);
             }}
           >
-            <span class="avatar" style:background={friend.avatar ? undefined : placeholderArt(friend.name)}>
-              {#if friend.avatar}
-                <img src={friend.avatar} alt="" />
-              {:else}
-                {friend.name.charAt(0)}
-              {/if}
-              <span class="presence {friend.presence}" aria-hidden="true"></span>
-            </span>
+            <Avatar {friend} size={60} />
             <span class="who">
               <span class="name">
                 <span class="label">{friend.name}</span>
                 {#if friend.network === "psn"}
-                  <span class="network" title="PlayStation Network">PS</span>
+                  <span class="network" title="PlayStation Network">PSN</span>
                 {/if}
                 {#if pinned.has(friend.id)}
-                  <svg class="pin" role="img" aria-label="Pinned" width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
-                    <path d="M16 3l5 5-2.5 1-3.5 3.5.5 5-1.5 1.5-4-4-5 5-1.5-1.5 5-5-4-4L6 8l5 .5L14.5 5z" />
-                  </svg>
+                  <span class="pin" role="img" aria-label="Pinned"><Icon name="pin" size={24} /></span>
                 {/if}
               </span>
-              <span class="status {friend.presence}">{statusLine(friend)}</span>
+              <span class="status">{statusLine(friend)}</span>
             </span>
             {#if friend.joinUri}
-              <button type="button" class="join" aria-label={`Join ${friend.name}`} onclick={() => onJoin(friend)}>Join</button>
+              <span class="join">Join</span>
             {/if}
-          </li>
-        {/each}
-      </ul>
-    {/if}
-    {#each problems as problem (problem.network)}
-      <div class="problem" role="alert">
-        <p><strong>{NETWORK_NAMES[problem.network]}</strong> · {problem.message}</p>
-        <div class="buttons">
-          <button type="button" class="small" onclick={onRetry}>Try again</button>
-          <button type="button" class="small ghost" onclick={() => onConnect(problem.network)}>
-            {problem.network === "steam" ? "Change key" : "Sign in again"}
           </button>
-        </div>
-      </div>
-    {/each}
+        </li>
+      {/each}
+    </ul>
   {/if}
-</aside>
+
+  {#each problems as problem (problem.network)}
+    <p class="message" role="alert">{NETWORK_NAMES[problem.network]}: {problem.message}</p>
+  {/each}
+
+  {#if buttons.length > 0}
+    <div class="buttons">
+      {#each buttons as { item, index } (index)}
+        <button type="button" class="btn" class:focused={index === focusedIndex} tabindex="-1" onclick={() => onActivate(item)}>
+          {buttonLabel(item)}
+        </button>
+      {/each}
+    </div>
+  {/if}
+</section>
 
 <style>
-  .panel {
-    flex: 0 0 340px;
-    padding: 20px;
-    border-radius: 24px;
-    background: rgba(20, 20, 24, 0.72);
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.4);
+  .friends {
+    position: absolute;
+    right: var(--gutter);
+    bottom: 4.88rem;
+    width: 3.8rem;
     display: flex;
     flex-direction: column;
-    gap: 14px;
-    transition: box-shadow 0.2s ease;
-  }
-
-  .panel.focused {
-    box-shadow:
-      0 0 0 3px var(--bg),
-      0 0 0 6px var(--text),
-      0 24px 60px rgba(0, 0, 0, 0.4);
-  }
-
-  @media (max-width: 1180px) {
-    .panel {
-      display: none;
-    }
-  }
-
-  .heading {
-    display: flex;
-    align-items: center;
+    justify-content: flex-end;
+    gap: 0.16rem;
   }
 
   h2 {
     margin: 0;
-    font-size: 17px;
+    font-size: 0.25rem;
+    line-height: 0.32rem;
     font-weight: 600;
-  }
-
-  .count {
-    margin-left: auto;
-    font-size: 14px;
-    color: var(--text-tertiary);
-  }
-
-  .message {
-    margin: 0;
-    font-size: 14px;
-    line-height: 1.45;
     color: var(--text-secondary);
-  }
-
-  .buttons {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-
-  .action {
-    height: 44px;
-    padding: 0 18px;
-    border: 0;
-    border-radius: 999px;
-    background: var(--text);
-    color: var(--bg);
-    font-size: 14px;
-    font-weight: 600;
-    cursor: pointer;
-  }
-
-  .action.ghost,
-  .small.ghost {
-    background: rgba(255, 255, 255, 0.1);
-    color: var(--text);
   }
 
   ul {
@@ -182,70 +122,44 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 0.16rem;
   }
 
-  li {
+  /* The focused row's white fill reaches past the column, so the avatars stay
+     in line with the heading. */
+  .friend {
+    width: calc(100% + 0.28rem);
+    height: 0.68rem;
+    margin: 0 -0.14rem;
+    padding: 0 0.14rem 0 0.14rem;
+    border: 0;
+    border-radius: 0.34rem;
+    background: transparent;
     display: flex;
     align-items: center;
-    gap: 12px;
-    min-height: 56px;
-    padding: 6px 8px;
-    margin: 0 -8px;
-    border-radius: 14px;
-    transition: background 0.15s ease;
+    gap: 0.2rem;
+    text-align: left;
+    cursor: pointer;
+    transition:
+      background-color 0.16s ease,
+      color 0.16s ease,
+      box-shadow 0.28s ease;
   }
 
-  li.focused {
-    background: rgba(255, 255, 255, 0.12);
-    box-shadow: inset 0 0 0 2px var(--text);
+  .friend.focused {
+    background: #fff;
+    color: var(--bg);
+    box-shadow:
+      0 0 0 0.04rem #fff,
+      0 0 0.9rem 0.14rem rgba(var(--glow), 0.34);
   }
 
-  li.offline .avatar {
-    opacity: 0.5;
+  .offline {
+    opacity: 0.6;
   }
 
-  .avatar {
-    position: relative;
-    flex: 0 0 auto;
-    width: 40px;
-    height: 40px;
-    border-radius: 999px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 15px;
-    font-weight: 700;
-  }
-
-  .avatar img {
-    width: 100%;
-    height: 100%;
-    border-radius: 999px;
-    object-fit: cover;
-  }
-
-  .presence {
-    position: absolute;
-    right: -2px;
-    bottom: -2px;
-    width: 13px;
-    height: 13px;
-    border-radius: 999px;
-    border: 2.5px solid #1c1c20;
-    background: var(--line);
-  }
-
-  .presence.in-game {
-    background: var(--live);
-  }
-
-  .presence.online {
-    background: #64d2ff;
-  }
-
-  .presence.offline {
-    display: none;
+  .offline.focused {
+    opacity: 1;
   }
 
   .who {
@@ -253,19 +167,20 @@
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 2px;
   }
 
   .name {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 0.1rem;
     min-width: 0;
-    font-size: 15px;
+    font-size: 0.29rem;
+    line-height: 0.36rem;
     font-weight: 600;
   }
 
-  .label {
+  .label,
+  .status {
     min-width: 0;
     white-space: nowrap;
     overflow: hidden;
@@ -273,94 +188,43 @@
   }
 
   .network {
-    flex-shrink: 0;
-    padding: 1px 5px;
-    border-radius: 5px;
-    background: rgba(0, 112, 209, 0.35);
-    color: #9cc8ff;
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: 0.04em;
+    font-size: 0.23rem;
+    font-weight: 500;
+    opacity: 0.7;
   }
 
   .pin {
-    flex-shrink: 0;
-    color: #ffd60a;
+    display: flex;
+    opacity: 0.8;
   }
 
   .status {
-    font-size: 13px;
-    color: var(--text-tertiary);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .status.in-game {
-    color: var(--live-text);
-  }
-
-  .join {
-    height: 40px;
-    padding: 0 16px;
-    border: 0;
-    border-radius: 999px;
-    background: var(--text);
-    color: var(--bg);
-    font-size: 13px;
-    font-weight: 600;
-    cursor: pointer;
-  }
-
-  .problem {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding: 12px;
-    border-radius: 14px;
-    background: rgba(255, 69, 58, 0.1);
-    border: 1px solid rgba(255, 69, 58, 0.25);
-  }
-
-  .problem p {
-    margin: 0;
-    font-size: 13px;
-    line-height: 1.4;
+    font-size: 0.25rem;
+    line-height: 0.32rem;
+    font-weight: 500;
     color: var(--text-secondary);
   }
 
-  .problem strong {
-    color: var(--text);
+  .focused .status {
+    color: rgba(11, 11, 13, 0.72);
   }
 
-  .small {
-    height: 32px;
-    padding: 0 14px;
-    border: 0;
-    border-radius: 999px;
-    background: var(--text);
-    color: var(--bg);
-    font-size: 13px;
+  .join {
+    font-size: 0.25rem;
     font-weight: 600;
-    cursor: pointer;
   }
 
-  .skeleton {
+  .message {
+    margin: 0;
+    font-size: 0.25rem;
+    line-height: 0.34rem;
+    color: var(--text-secondary);
+  }
+
+  .buttons {
     display: flex;
     flex-direction: column;
-    gap: 12px;
-  }
-
-  .skeleton-row {
-    height: 44px;
-    border-radius: 12px;
-    background: rgba(255, 255, 255, 0.06);
-    animation: pulse 1.4s ease-in-out infinite;
-  }
-
-  @keyframes pulse {
-    50% {
-      opacity: 0.5;
-    }
+    align-items: flex-start;
+    gap: 0.16rem;
   }
 </style>

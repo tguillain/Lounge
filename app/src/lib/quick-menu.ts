@@ -1,16 +1,17 @@
-export type QuickItem = "settings" | "lounge" | "quit" | "mute" | "output" | "volume" | "sleep" | "restart" | "shut-down";
+export type QuickItem = "settings" | "lounge" | "quit" | "output" | "volume" | "sleep" | "restart" | "shut-down";
 
 export type Spot = { row: number; column: number };
 
+/** Top to bottom, as the modules show. Left and right change the volume on its
+ *  row, so the mute button next to it is pressed through it. */
 export const QUICK_ROWS: QuickItem[][] = [
-  ["settings"],
   ["lounge", "quit"],
-  ["mute", "output"],
   ["volume"],
-  ["sleep", "restart", "shut-down"],
+  ["output"],
+  ["settings", "sleep", "restart", "shut-down"],
 ];
 
-export const FIRST_SPOT: Spot = { row: 1, column: 0 };
+export const FIRST_SPOT: Spot = { row: 0, column: 0 };
 
 const VOLUME_STEP = 5;
 

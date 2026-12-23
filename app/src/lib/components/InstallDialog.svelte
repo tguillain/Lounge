@@ -16,6 +16,12 @@
 
   let { game, libraries, focusedIndex, isBroken, onBroken, onFocus, onContinue, onCancel }: Props = $props();
 
+  const buttons: HTMLButtonElement[] = [];
+
+  $effect(() => {
+    buttons[focusedIndex]?.scrollIntoView({ block: "nearest" });
+  });
+
   const header = $derived(imageUrl(game.images.header));
   const art = $derived(header && !isBroken(header) ? header : null);
   const usedShare = (library: SteamLibrary): number =>
@@ -23,7 +29,7 @@
 </script>
 
 <div class="backdrop" role="presentation" onclick={onCancel}></div>
-<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="install-title" tabindex="-1">
+<div class="dialog surface" role="dialog" aria-modal="true" aria-labelledby="install-title" tabindex="-1">
   <div class="heading">
     <span class="art" style:background={art ? undefined : placeholderArt(game.name)}>
       {#if art}
@@ -43,29 +49,31 @@
     {:else if libraries.length === 0}
       <p class="note">Lounge couldn't read your Steam libraries. Steam still lets you pick one.</p>
     {:else}
-      {#each libraries as library (library.path)}
-        <div class="library">
-          <div class="library-line">
-            <span class="path">{library.path}</span>
-            <span class="free">
-              {#if library.totalBytes > 0}
-                {sizeLabel(library.freeBytes) ?? "0 GB"} free of {sizeLabel(library.totalBytes)}
-              {/if}
-            </span>
+      <div class="drives">
+        {#each libraries as library (library.path)}
+          <div class="library">
+            <div class="library-line">
+              <span class="path">{library.path}</span>
+              <span class="free">
+                {#if library.totalBytes > 0}
+                  {sizeLabel(library.freeBytes) ?? "0 GB"} free of {sizeLabel(library.totalBytes)}
+                {/if}
+              </span>
+            </div>
+            <span class="track"><span class="fill" style:width="{usedShare(library)}%"></span></span>
           </div>
-          <span class="track"><span class="fill" style:width="{usedShare(library)}%"></span></span>
-        </div>
-      {/each}
+        {/each}
+      </div>
     {/if}
     <p class="note">Steam asks which drive to use and shows the game's size. Lounge comes back on its own once the download starts.</p>
   </div>
 
   <div class="buttons">
-    <button type="button" class="primary" class:focused={focusedIndex === 0} onpointerenter={() => onFocus(0)} onclick={onContinue}>
-      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18a4.5 4.5 0 0 1-.5-9A6 6 0 0 1 18 8a4 4 0 0 1 0 8" /><path d="M12 12v8M9 17l3 3 3-3" /></svg>
+    <button type="button" class="btn" class:focused={focusedIndex === 0} bind:this={buttons[0]} onpointerenter={() => onFocus(0)} onclick={onContinue}>
+      <svg aria-hidden="true" width="0.297rem" height="0.297rem" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18a4.5 4.5 0 0 1-.5-9A6 6 0 0 1 18 8a4 4 0 0 1 0 8" /><path d="M12 12v8M9 17l3 3 3-3" /></svg>
       Continue in Steam
     </button>
-    <button type="button" class="secondary" class:focused={focusedIndex === 1} onpointerenter={() => onFocus(1)} onclick={onCancel}>Cancel</button>
+    <button type="button" class="btn" class:focused={focusedIndex === 1} bind:this={buttons[1]} onpointerenter={() => onFocus(1)} onclick={onCancel}>Cancel</button>
   </div>
 </div>
 
@@ -82,32 +90,29 @@
     z-index: 31;
     left: 50%;
     top: 50%;
-    width: min(620px, calc(100vw - 32px));
-    max-height: calc(100vh - 48px);
+    width: min(10.23rem, calc(100vw - 0.53rem));
+    /* Centred, it stops above the button hints at the bottom of the screen. */
+    max-height: calc(100vh - 2.4rem);
     overflow-y: auto;
-    padding: 30px;
+    padding: 0.49rem;
     box-sizing: border-box;
-    border-radius: 26px;
-    background: #1c1c20;
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);
     transform: translate(-50%, -50%);
     display: flex;
     flex-direction: column;
-    gap: 20px;
+    gap: 0.33rem;
   }
 
   .heading {
     display: flex;
     align-items: center;
-    gap: 16px;
+    gap: 0.26rem;
   }
 
   .art {
     flex: 0 0 auto;
-    width: 112px;
-    height: 52px;
-    border-radius: 10px;
+    width: 1.85rem;
+    height: 0.86rem;
+    border-radius: 0.17rem;
     overflow: hidden;
   }
 
@@ -118,42 +123,56 @@
   }
 
   .eyebrow {
-    font-size: 13px;
+    font-size: 0.23rem;
     font-weight: 600;
     color: var(--text-tertiary);
   }
 
   h2 {
-    margin: 2px 0 0;
-    font-size: 26px;
+    margin: 0.03rem 0 0;
+    font-size: 0.43rem;
     font-weight: 700;
     letter-spacing: -0.02em;
   }
 
-  .libraries {
+  .heading,
+  .label,
+  .note,
+  .buttons {
+    flex: none;
+  }
+
+  .libraries,
+  .drives {
+    min-height: 0;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 0.17rem;
+  }
+
+  /* With many drives only their list scrolls: the buttons keep their margin. */
+  .drives {
+    overflow-y: auto;
   }
 
   .label {
-    font-size: 14px;
+    font-size: 0.23rem;
     font-weight: 600;
     color: var(--text-secondary);
   }
 
   .library {
-    padding: 14px 16px;
-    border-radius: 16px;
-    background: rgba(255, 255, 255, 0.06);
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    flex: none;
+    padding: 0.23rem 0.26rem;
+    border-radius: 0.26rem;
+    background: var(--fill-soft);
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 0.13rem;
   }
 
   .library.loading {
-    height: 52px;
+    height: 0.86rem;
     animation: pulse 1.4s ease-in-out infinite;
   }
 
@@ -161,12 +180,12 @@
     display: flex;
     align-items: baseline;
     justify-content: space-between;
-    gap: 12px;
+    gap: 0.2rem;
   }
 
   .path {
     min-width: 0;
-    font-size: 15px;
+    font-size: 0.25rem;
     font-weight: 600;
     white-space: nowrap;
     overflow: hidden;
@@ -175,13 +194,13 @@
 
   .free {
     flex-shrink: 0;
-    font-size: 14px;
+    font-size: 0.23rem;
     color: var(--text-secondary);
     font-variant-numeric: tabular-nums;
   }
 
   .track {
-    height: 6px;
+    height: 0.1rem;
     border-radius: 999px;
     background: rgba(255, 255, 255, 0.1);
     overflow: hidden;
@@ -195,48 +214,22 @@
 
   .note {
     margin: 0;
-    font-size: 13px;
+    font-size: 0.23rem;
     line-height: 1.45;
     color: var(--text-tertiary);
   }
 
   .buttons {
     display: flex;
-    gap: 10px;
+    gap: 0.17rem;
   }
 
-  .buttons button {
-    height: 52px;
-    padding: 0 24px;
-    border-radius: 999px;
-    font-size: 16px;
-    font-weight: 600;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    cursor: pointer;
-    transition: box-shadow 0.15s ease;
+  .buttons .btn {
+    height: 0.72rem;
+    font-size: 0.26rem;
   }
 
-  .primary {
-    border: 0;
-    background: var(--text);
-    color: var(--bg);
-  }
-
-  .secondary {
-    border: 1px solid rgba(255, 255, 255, 0.16);
-    background: rgba(255, 255, 255, 0.08);
-    color: var(--text);
-  }
-
-  .buttons button.focused {
-    box-shadow:
-      0 0 0 3px #1c1c20,
-      0 0 0 5.5px var(--text);
-  }
-
-  .buttons button:focus-visible {
+  .buttons .btn:focus-visible {
     outline: none;
   }
 

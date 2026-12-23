@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import type { PadAction } from "$lib/input/gamepad-mapping";
   import type { FriendNetwork } from "$lib/types";
 
   type Props = {
@@ -17,6 +18,19 @@
   let busy = $state(false);
   let error = $state<string | null>(null);
   let input = $state<HTMLInputElement>();
+  let dialog = $state<HTMLDivElement>();
+
+  /** The controller walks the field and the buttons of the dialog; the key itself is pasted. */
+  export const act = (action: PadAction) => {
+    const stops = [...(dialog?.querySelectorAll<HTMLElement>("input:not(:disabled), button:not(:disabled)") ?? [])];
+    const current = stops.indexOf(document.activeElement as HTMLElement);
+    if (action === "confirm") {
+      stops[current]?.click();
+    } else if (action === "up" || action === "left" || action === "down" || action === "right") {
+      const step = action === "down" || action === "right" ? 1 : -1;
+      stops[Math.max(0, Math.min(stops.length - 1, current + step))]?.focus();
+    }
+  };
 
   const steam = $derived(network === "steam");
 
@@ -56,7 +70,7 @@
 </script>
 
 <div class="backdrop" role="presentation" onclick={onClose}></div>
-<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="connect-title" tabindex="-1" onkeydown={handleKeydown}>
+<div class="dialog surface" bind:this={dialog} role="dialog" aria-modal="true" aria-labelledby="connect-title" tabindex="-1" onkeydown={handleKeydown}>
   {#if steam}
     <h2 id="connect-title">Connect Steam friends</h2>
     <ol>
@@ -106,10 +120,10 @@
       <p class="error" role="alert">{error}</p>
     {/if}
     <div class="buttons">
-      <button type="submit" class="primary" disabled={busy || secret.trim() === ""}>{busy ? "Checking…" : steam ? "Save" : "Connect"}</button>
-      <button type="button" class="secondary" onclick={onClose}>Cancel</button>
+      <button type="submit" class="btn" disabled={busy || secret.trim() === ""}>{busy ? "Checking…" : steam ? "Save" : "Connect"}</button>
+      <button type="button" class="btn" onclick={onClose}>Cancel</button>
       {#if connected}
-        <button type="button" class="danger" onclick={forget} disabled={busy}>Disconnect</button>
+        <button type="button" class="btn" onclick={forget} disabled={busy}>Disconnect</button>
       {/if}
     </div>
   </form>
@@ -128,48 +142,46 @@
     z-index: 31;
     left: 50%;
     top: 50%;
-    width: min(540px, calc(100vw - 32px));
-    padding: 28px;
-    border-radius: 24px;
-    background: #1c1c20;
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55);
+    width: min(9.6rem, calc(100vw - 0.53rem));
+    max-height: calc(100vh - 0.53rem);
+    overflow-y: auto;
+    padding: 0.46rem;
     transform: translate(-50%, -50%);
     user-select: text;
   }
 
   h2 {
-    margin: 0 0 14px;
-    font-size: 22px;
+    margin: 0 0 0.23rem;
+    font-size: 0.36rem;
     font-weight: 700;
   }
 
   ol {
-    margin: 0 0 20px;
-    padding-left: 20px;
+    margin: 0 0 0.33rem;
+    padding-left: 0.33rem;
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    font-size: 15px;
+    gap: 0.17rem;
+    font-size: 0.25rem;
     line-height: 1.45;
     color: var(--text-secondary);
   }
 
   code {
-    padding: 1px 5px;
-    border-radius: 5px;
+    padding: 0.01rem 0.08rem;
+    border-radius: 0.08rem;
     background: rgba(255, 255, 255, 0.1);
-    font-size: 14px;
+    font-size: 0.23rem;
   }
 
   .link {
     display: block;
-    margin-top: 4px;
+    margin-top: 0.07rem;
     padding: 0;
     border: 0;
     background: none;
-    color: #64d2ff;
-    font-size: 15px;
+    color: var(--text);
+    font-size: 0.25rem;
     font-weight: 600;
     text-decoration: underline;
     cursor: pointer;
@@ -178,75 +190,63 @@
   form {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 0.13rem;
   }
 
   label {
-    font-size: 14px;
+    font-size: 0.23rem;
     font-weight: 600;
   }
 
   input {
-    height: 48px;
-    padding: 0 14px;
-    border-radius: 12px;
-    border: 1px solid rgba(255, 255, 255, 0.2);
+    height: 0.79rem;
+    padding: 0 0.23rem;
+    border-radius: 0.2rem;
+    border: 0.01rem solid rgba(255, 255, 255, 0.2);
     background: #0a0a0c;
     color: var(--text);
     font: inherit;
-    font-size: 15px;
-    letter-spacing: 0.04em;
+    font-size: 0.25rem;
   }
 
   input:focus {
-    outline: 2px solid var(--text);
-    outline-offset: 2px;
+    outline: 0.03rem solid var(--text);
+    outline-offset: 0.03rem;
   }
 
   .note {
     margin: 0;
-    font-size: 13px;
+    font-size: 0.23rem;
     line-height: 1.4;
     color: var(--text-tertiary);
   }
 
   .error {
-    margin: 4px 0 0;
-    font-size: 14px;
+    margin: 0.07rem 0 0;
+    font-size: 0.23rem;
     color: #ff8a80;
   }
 
   .buttons {
     display: flex;
-    gap: 10px;
-    margin-top: 12px;
+    gap: 0.17rem;
+    margin-top: 0.2rem;
   }
 
-  .buttons button {
-    height: 44px;
-    padding: 0 20px;
-    border-radius: 999px;
-    font-size: 15px;
-    font-weight: 600;
-    cursor: pointer;
+  .buttons .btn {
+    height: 0.72rem;
+    font-size: 0.25rem;
   }
 
-  .primary {
-    border: 0;
-    background: var(--text);
+  .buttons .btn:focus {
+    outline: none;
+    background: #fff;
     color: var(--bg);
   }
 
-  .secondary {
-    border: 1px solid rgba(255, 255, 255, 0.16);
-    background: rgba(255, 255, 255, 0.08);
-  }
-
-  .danger {
-    margin-left: auto;
-    border: 1px solid rgba(255, 69, 58, 0.35);
-    background: rgba(255, 69, 58, 0.16);
-    color: #ff8a80;
+  .link:focus {
+    outline: 0.03rem solid #fff;
+    outline-offset: 0.06rem;
   }
 
   button:disabled {

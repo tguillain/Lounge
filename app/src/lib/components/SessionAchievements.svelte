@@ -1,6 +1,7 @@
 <script lang="ts">
   import { SvelteSet } from "svelte/reactivity";
-  import { progressPercent, rarityPercent, sessionHighlights } from "$lib/achievements";
+  import { rarityPercent, sessionHighlights } from "$lib/achievements";
+  import Icon from "./Icon.svelte";
   import type { Achievement } from "$lib/types";
 
   type Props = {
@@ -13,137 +14,90 @@
   let { unlocked, total, achievements, startedAt }: Props = $props();
 
   const brokenIcons = new SvelteSet<string>();
-  const percent = $derived(progressPercent(unlocked, total));
   const highlights = $derived(sessionHighlights(achievements, startedAt));
   const showingSession = $derived(highlights.unlockedThisSession.length > 0);
   const rows = $derived(showingSession ? highlights.unlockedThisSession : highlights.upNext);
+  const first = $derived(rows[0] ?? null);
 </script>
 
-<section class="achievements" aria-label="Achievements">
+<section aria-label="Achievements">
   <div class="head">
-    <span class="title">Achievements</span>
-    <span class="count"><strong>{unlocked}</strong> of {total}</span>
-  </div>
-  <div class="bar" aria-hidden="true"><div class="fill" style:width="{percent}%"></div></div>
-
-  {#if rows.length > 0}
-    <p class="subtitle">
+    <span class="title">
       {#if showingSession}
         Unlocked this session
-      {:else}
+      {:else if highlights.upNext.length > 0}
         Closest to unlock
+      {:else if unlocked === total}
+        All unlocked
+      {:else}
+        Achievements
       {/if}
-    </p>
-    <ul>
-      {#each rows as achievement (achievement.id)}
-        <li class:locked={achievement.unlockedAt === null}>
-          <span class="icon" aria-hidden="true">
-            {#if achievement.icon && !brokenIcons.has(achievement.icon)}
-              <img src={achievement.icon} alt="" onerror={() => achievement.icon && brokenIcons.add(achievement.icon)} />
-            {:else}
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z" /><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3" /></svg>
-            {/if}
-          </span>
-          <span class="text">
-            <span class="name">{achievement.name}</span>
-            {#if achievement.description}
-              <span class="description">{achievement.description}</span>
-            {/if}
-          </span>
-          {#if !showingSession && achievement.rarity !== null}
-            <span class="rarity">{rarityPercent(achievement.rarity)}</span>
-          {/if}
-        </li>
-      {/each}
-    </ul>
-  {:else if unlocked === total}
-    <p class="subtitle done">Every achievement unlocked.</p>
+    </span>
+    <span class="count">{unlocked} of {total}</span>
+  </div>
+
+  {#if first}
+    <div class="row">
+      <span class="icon" class:locked={first.unlockedAt === null} aria-hidden="true">
+        {#if first.icon && !brokenIcons.has(first.icon)}
+          <img src={first.icon} alt="" onerror={() => first.icon && brokenIcons.add(first.icon)} />
+        {:else}
+          <Icon name="trophy" size={32} />
+        {/if}
+      </span>
+      <span class="text">
+        <span class="name">{first.name}</span>
+        {#if first.description}
+          <span class="description">{first.description}</span>
+        {/if}
+      </span>
+      {#if rows.length > 1 && showingSession}
+        <span class="more">+{rows.length - 1}</span>
+      {:else if !showingSession && first.rarity !== null}
+        <span class="more">{rarityPercent(first.rarity)}</span>
+      {/if}
+    </div>
   {/if}
 </section>
 
 <style>
-  .achievements {
+  section {
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    padding: 16px;
-    border-radius: 20px;
-    background: rgba(255, 255, 255, 0.06);
+    gap: 0.2rem;
   }
 
-  .head {
+  .head,
+  .row {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     justify-content: space-between;
+    gap: 0.2rem;
   }
 
   .title {
-    font-size: 15px;
+    font-size: 0.25rem;
+    line-height: 0.32rem;
     font-weight: 600;
   }
 
-  .count {
-    font-size: 13px;
-    color: var(--text-tertiary);
+  .count,
+  .more {
+    font-size: 0.25rem;
+    font-weight: 500;
+    color: var(--text-strong);
     font-variant-numeric: tabular-nums;
   }
 
-  .count strong {
-    font-size: 15px;
-    color: var(--text);
-  }
-
-  .bar {
-    height: 5px;
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.12);
-    overflow: hidden;
-  }
-
-  .fill {
-    height: 100%;
-    border-radius: inherit;
-    background: var(--text);
-  }
-
-  .subtitle {
-    margin: 6px 0 0;
-    font-size: 12px;
-    font-weight: 600;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--text-tertiary);
-  }
-
-  .subtitle.done {
-    color: #ffd60a;
-  }
-
-  ul {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-
-  li {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-  }
-
   .icon {
-    flex: 0 0 auto;
-    width: 40px;
-    height: 40px;
-    border-radius: 9px;
-    background: rgba(255, 255, 255, 0.08);
+    flex: none;
+    width: 0.76rem;
+    height: 0.76rem;
+    border-radius: 0.14rem;
+    background: var(--fill-soft);
     display: grid;
     place-items: center;
     overflow: hidden;
-    color: var(--text-tertiary);
   }
 
   .icon img {
@@ -152,9 +106,9 @@
     object-fit: cover;
   }
 
-  li.locked .icon img {
+  .icon.locked img {
     filter: grayscale(1);
-    opacity: 0.5;
+    opacity: 0.6;
   }
 
   .text {
@@ -162,29 +116,25 @@
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 2px;
+  }
+
+  .name,
+  .description {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .name {
-    font-size: 14px;
+    font-size: 0.29rem;
+    line-height: 0.36rem;
     font-weight: 600;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
 
   .description {
-    font-size: 12px;
-    color: var(--text-tertiary);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .rarity {
-    flex: 0 0 auto;
-    font-size: 12px;
-    color: var(--text-tertiary);
-    font-variant-numeric: tabular-nums;
+    font-size: 0.25rem;
+    line-height: 0.32rem;
+    font-weight: 500;
+    color: var(--text-strong);
   }
 </style>

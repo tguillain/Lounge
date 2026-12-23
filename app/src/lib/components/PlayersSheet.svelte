@@ -1,5 +1,5 @@
 <script lang="ts">
-  import Hints from "./Hints.svelte";
+  import Hints, { type HintAction } from "./Hints.svelte";
   import { controllerDetail, controllerName, playerLights } from "$lib/controllers";
   import type { InputMode } from "$lib/input/gamepad-mapping";
   import type { Controller, GameSetting, PhoneLink } from "$lib/types";
@@ -22,6 +22,7 @@
     onToggleJoin: () => void;
     onToggleLayout?: (player: number) => void;
     onClose: () => void;
+    onHint: (action: HintAction) => void;
   };
 
   let {
@@ -38,97 +39,110 @@
     onToggleJoin,
     onToggleLayout = () => {},
     onClose,
+    onHint,
   }: Props = $props();
 
   const LAYOUT_PLAYERS = [1, 2, 3, 4];
 
   const joinOn = $derived(join !== null && join.value === join.on);
+
+  let body = $state<HTMLElement>();
+
+  // The first row shows the sheet from its top, the last one down to its end.
+  $effect(() => {
+    if (focused) {
+      body?.scrollTo({ top: focused === "layout" ? body.scrollHeight : 0, behavior: "smooth" });
+    }
+  });
 </script>
 
 <div class="backdrop" role="presentation" onclick={onClose}></div>
-<div class="sheet" role="dialog" aria-label="Players">
+<div class="sheet surface" role="dialog" aria-label="Players">
   <header>
     <p class="game">{title}</p>
     <h2>Players</h2>
   </header>
 
-  {#if controllers.length === 0}
-    <p class="message">No controller is connected. Turn one on, or plug it in.</p>
-  {:else}
-    <ul class="cards">
-      {#each controllers as controller (controller.id)}
-        <li class="card" class:pinged={pinged.has(controller.id)}>
-          <span class="number" aria-label="Player {controller.player}">{controller.player}</span>
-          <span class="name">{controllerName(controller)}</span>
-          {#if controllerDetail(controller)}
-            <span class="detail">{controllerDetail(controller)}</span>
-          {/if}
-          {#if controller.kind === "dualsense"}
-            <span class="lights" aria-hidden="true">
-              {#each playerLights(controller.player) as lit, index (index)}
-                <span class="light" class:lit></span>
-              {/each}
-            </span>
-          {/if}
-        </li>
-      {/each}
-    </ul>
-  {/if}
-
-  {#if phones !== undefined}
-    <section class="phones" aria-label="Phones as controllers">
-      {#if phones === null}
-        <p class="phones-text">Getting the phones' page ready…</p>
-      {:else if typeof phones === "string"}
-        <p class="phones-text">{phones}</p>
-      {:else}
-        <div class="qr" aria-hidden="true">{@html phones.qrSvg}</div>
-        <div class="phones-text">
-          <p class="phones-title">Play with a phone</p>
-          <p>Scan this code with the phone's camera. The phone has to be on the same Wi-Fi as this Mac, and turned sideways.</p>
-          <p class="url">{phones.url.replace(/\?.*$/, "")}</p>
-        </div>
-      {/if}
-    </section>
-  {/if}
-
-  {#if join}
-    <button type="button" class="row" class:focused={focused === "join"} onclick={onToggleJoin}>
-      <span class="text">
-        <span class="label">{join.label}</span>
-        <span class="description">
-          {joinOn
-            ? "In the game, each player presses a button to join, in the order you choose."
-            : "The game numbers the controllers in the order macOS lists them, which may not be Lounge's."}
-        </span>
-      </span>
-      <span class="switch" class:on={joinOn} aria-hidden="true"><span class="knob"></span></span>
-    </button>
-  {/if}
-
-  {#if layout}
-    <div class="layout-row" class:focused={focused === "layout"}>
-      <span class="text">
-        <span class="label">Button layout</span>
-        <span class="description">PlayStation swaps A and B, X and Y, so ✕ is A. Player numbers are the game's, shown by a DualSense's lights in game.</span>
-      </span>
-      <div class="layout-players">
-        {#each LAYOUT_PLAYERS as player, index (player)}
-          {@const playstation = layout.includes(player)}
-          <button
-            type="button"
-            class="layout-chip"
-            class:focused={focused === "layout" && index === layoutIndex}
-            aria-pressed={playstation}
-            onclick={() => onToggleLayout(player)}
-          >
-            <span class="chip-player">{player}</span>
-            <span class="chip-layout">{playstation ? "✕ PlayStation" : "A Nintendo"}</span>
-          </button>
+  <!-- Scrolls on the smallest screens; the note and the hints stay in view. -->
+  <div class="body" bind:this={body}>
+    {#if controllers.length === 0}
+      <p class="message">No controller is connected. Turn one on, or plug it in.</p>
+    {:else}
+      <ul class="cards">
+        {#each controllers as controller (controller.id)}
+          <li class="card" class:pinged={pinged.has(controller.id)}>
+            <span class="number" aria-label="Player {controller.player}">{controller.player}</span>
+            <span class="name">{controllerName(controller)}</span>
+            {#if controllerDetail(controller)}
+              <span class="detail">{controllerDetail(controller)}</span>
+            {/if}
+            {#if controller.kind === "dualsense"}
+              <span class="lights" aria-hidden="true">
+                {#each playerLights(controller.player) as lit, index (index)}
+                  <span class="light" class:lit></span>
+                {/each}
+              </span>
+            {/if}
+          </li>
         {/each}
+      </ul>
+    {/if}
+
+    {#if phones !== undefined}
+      <section class="phones" aria-label="Phones as controllers">
+        {#if phones === null}
+          <p class="phones-text">Getting the phones' page ready…</p>
+        {:else if typeof phones === "string"}
+          <p class="phones-text">{phones}</p>
+        {:else}
+          <div class="qr" aria-hidden="true">{@html phones.qrSvg}</div>
+          <div class="phones-text">
+            <p class="phones-title">Play with a phone</p>
+            <p>Scan this code with the phone's camera. The phone has to be on the same Wi-Fi as this Mac, and turned sideways.</p>
+            <p class="url">{phones.url.replace(/\?.*$/, "")}</p>
+          </div>
+        {/if}
+      </section>
+    {/if}
+
+    {#if join}
+      <button type="button" class="row" class:focused={focused === "join"} onclick={onToggleJoin}>
+        <span class="text">
+          <span class="label">{join.label}</span>
+          <span class="description">
+            {joinOn
+              ? "In the game, each player presses a button to join, in the order you choose."
+              : "The game numbers the controllers in the order macOS lists them, which may not be Lounge's."}
+          </span>
+        </span>
+        <span class="switch" class:on={joinOn} aria-hidden="true"><span class="knob"></span></span>
+      </button>
+    {/if}
+
+    {#if layout}
+      <div class="layout-row" class:focused={focused === "layout"}>
+        <span class="text">
+          <span class="label">Button layout</span>
+          <span class="description">PlayStation swaps A and B, X and Y, so ✕ is A. Player numbers are the game's, shown by a DualSense's lights in game.</span>
+        </span>
+        <div class="layout-players">
+          {#each LAYOUT_PLAYERS as player, index (player)}
+            {@const playstation = layout.includes(player)}
+            <button
+              type="button"
+              class="layout-chip"
+              class:focused={focused === "layout" && index === layoutIndex}
+              aria-pressed={playstation}
+              onclick={() => onToggleLayout(player)}
+            >
+              <span class="chip-player">{player}</span>
+              <span class="chip-layout">{playstation ? "✕ PlayStation" : "A Nintendo"}</span>
+            </button>
+          {/each}
+        </div>
       </div>
-    </div>
-  {/if}
+    {/if}
+  </div>
 
   {#if note}
     <p class="note" role="status">{note}</p>
@@ -139,6 +153,7 @@
   <div class="hints">
     <Hints
       {mode}
+      onPress={onHint}
       hints={[
         ...(join || layout ? [{ action: "navigate" as const, label: "Move" }, { action: "confirm" as const, label: focused === "layout" ? "Change layout" : "Turn on or off" }] : []),
         { action: "back", label: "Close" },
@@ -161,35 +176,44 @@
     z-index: 21;
     left: 50%;
     top: 50%;
-    width: min(760px, calc(100vw - 48px));
-    max-height: calc(100vh - 96px);
-    overflow-y: auto;
-    padding: 24px;
-    border-radius: 24px;
-    background: #1c1c20;
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55);
+    width: min(12.54rem, calc(100vw - 0.79rem));
+    /* Tall enough for four controllers, a phone and both settings without scrolling. */
+    max-height: calc(100vh - 0.4rem);
+    padding: 0.32rem;
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: 0.18rem;
     transform: translate(-50%, -50%);
     animation: rise 0.22s var(--ease);
   }
 
   header {
-    margin: 0 4px;
+    margin: 0 0.07rem;
+  }
+
+  .body {
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 0.18rem;
+    scrollbar-width: none;
+  }
+
+  .body > :global(*) {
+    flex: none;
   }
 
   .game {
     margin: 0;
-    font-size: 14px;
+    font-size: 0.23rem;
     font-weight: 600;
     color: var(--text-tertiary);
   }
 
   h2 {
-    margin: 2px 0 0;
-    font-size: 24px;
+    margin: 0.03rem 0 0;
+    font-size: 0.4rem;
     font-weight: 700;
   }
 
@@ -198,20 +222,20 @@
     padding: 0;
     list-style: none;
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
-    gap: 12px;
+    grid-template-columns: repeat(auto-fill, minmax(2.64rem, 1fr));
+    gap: 0.2rem;
   }
 
   .card {
-    padding: 18px 16px 16px;
-    border-radius: 18px;
+    padding: 0.14rem 0.2rem;
+    border-radius: 0.3rem;
     background: rgba(255, 255, 255, 0.06);
-    border: 2px solid transparent;
-    display: flex;
-    flex-direction: column;
+    border: 0.03rem solid transparent;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-content: center;
     align-items: center;
-    gap: 6px;
-    text-align: center;
+    column-gap: 0.18rem;
     transition:
       border-color 0.2s ease,
       background 0.2s ease,
@@ -225,54 +249,55 @@
   }
 
   .number {
-    font-size: 40px;
+    grid-row: span 3;
+    font-size: 0.56rem;
     font-weight: 700;
     line-height: 1;
   }
 
   .name {
-    font-size: 15px;
+    font-size: 0.25rem;
     font-weight: 600;
   }
 
   .detail {
-    font-size: 13px;
+    font-size: 0.23rem;
     color: var(--text-tertiary);
   }
 
   .lights {
-    margin-top: 6px;
+    margin-top: 0.06rem;
     display: flex;
-    gap: 5px;
+    gap: 0.08rem;
   }
 
   .light {
-    width: 10px;
-    height: 4px;
-    border-radius: 2px;
+    width: 0.17rem;
+    height: 0.07rem;
+    border-radius: 0.03rem;
     background: rgba(255, 255, 255, 0.14);
   }
 
   .light.lit {
     background: #fff;
-    box-shadow: 0 0 6px rgba(255, 255, 255, 0.8);
+    box-shadow: 0 0 0.1rem rgba(255, 255, 255, 0.8);
   }
 
   .phones {
-    padding: 14px;
-    border-radius: 18px;
+    padding: 0.16rem;
+    border-radius: 0.3rem;
     background: rgba(255, 255, 255, 0.06);
     display: flex;
     align-items: center;
-    gap: 18px;
+    gap: 0.3rem;
   }
 
   .qr {
     flex: none;
-    width: 132px;
-    height: 132px;
-    padding: 6px;
-    border-radius: 12px;
+    width: 1.6rem;
+    height: 1.6rem;
+    padding: 0.1rem;
+    border-radius: 0.2rem;
     background: #fff;
   }
 
@@ -286,8 +311,8 @@
     margin: 0;
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    font-size: 13px;
+    gap: 0.06rem;
+    font-size: 0.23rem;
     line-height: 1.45;
     color: var(--text-tertiary);
   }
@@ -297,24 +322,24 @@
   }
 
   .phones-title {
-    font-size: 16px;
+    font-size: 0.26rem;
     font-weight: 600;
     color: var(--text);
   }
 
   .url {
     font-family: ui-monospace, monospace;
-    font-size: 12px;
+    font-size: 0.23rem;
   }
 
   .layout-row {
-    padding: 12px 16px;
-    border-radius: 14px;
+    padding: 0.14rem 0.26rem;
+    border-radius: 0.23rem;
     background: rgba(255, 255, 255, 0.06);
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    border: 2px solid transparent;
+    gap: 0.12rem;
+    border: 0.03rem solid transparent;
   }
 
   .layout-row.focused {
@@ -324,19 +349,19 @@
   .layout-players {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
-    gap: 8px;
+    gap: 0.13rem;
   }
 
   .layout-chip {
-    padding: 8px 6px;
+    padding: 0.08rem 0.1rem;
     border: 0;
-    border-radius: 12px;
+    border-radius: 0.2rem;
     background: rgba(255, 255, 255, 0.08);
     color: inherit;
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 2px;
+    gap: 0.03rem;
     cursor: pointer;
   }
 
@@ -346,27 +371,27 @@
   }
 
   .chip-player {
-    font-size: 20px;
+    font-size: 0.33rem;
     font-weight: 700;
   }
 
   .chip-layout {
-    font-size: 12px;
+    font-size: 0.23rem;
     opacity: 0.8;
   }
 
   .row {
-    min-height: 64px;
-    padding: 10px 16px;
+    min-height: 0.9rem;
+    padding: 0.12rem 0.26rem;
     border: 0;
-    border-radius: 14px;
+    border-radius: 0.23rem;
     background: rgba(255, 255, 255, 0.06);
     color: inherit;
     text-align: left;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 16px;
+    gap: 0.26rem;
     cursor: pointer;
   }
 
@@ -378,26 +403,26 @@
   .text {
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: 0.05rem;
   }
 
   .label {
-    font-size: 16px;
+    font-size: 0.26rem;
     font-weight: 600;
   }
 
   .description {
-    font-size: 13px;
+    font-size: 0.23rem;
     line-height: 1.4;
     opacity: 0.7;
   }
 
   .switch {
     flex: none;
-    width: 46px;
-    height: 28px;
-    padding: 3px;
-    border-radius: 14px;
+    width: 0.76rem;
+    height: 0.46rem;
+    padding: 0.05rem;
+    border-radius: 0.23rem;
     background: rgba(255, 255, 255, 0.18);
     display: flex;
   }
@@ -412,28 +437,28 @@
   }
 
   .knob {
-    width: 22px;
-    height: 22px;
+    width: 0.36rem;
+    height: 0.36rem;
     border-radius: 50%;
     background: #fff;
     transition: transform 0.15s ease;
   }
 
   .switch.on .knob {
-    transform: translateX(18px);
+    transform: translateX(0.3rem);
   }
 
   .message,
   .note {
-    margin: 0 4px;
-    font-size: 13px;
+    margin: 0 0.07rem;
+    font-size: 0.23rem;
     line-height: 1.45;
     color: var(--text-tertiary);
   }
 
   .message {
-    padding: 16px 0;
-    font-size: 15px;
+    padding: 0.26rem 0;
+    font-size: 0.25rem;
   }
 
   @keyframes appear {

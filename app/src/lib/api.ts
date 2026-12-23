@@ -2,9 +2,12 @@ import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { sampleArtColor } from "./art-color";
 import type { PadAction } from "./input/gamepad-mapping";
 import { hueOf } from "./format";
-import { previewAchievements, previewLibrary, previewOwned, previewSessions } from "./preview-library";
+import { demo } from "./demo";
+import { previewScreenshot } from "./preview-art";
+import { previewAchievements, previewColor, previewControllers, previewLibrary, previewOwned, previewSessions } from "./preview-library";
 import type { Downloads } from "./downloads";
 import type { Controller, PhoneLink, ConversionNews, GameSetting, SwitchPath, SwitchSetup } from "./types";
 import type { AchievementsResult, AudioOutput, AvailableUpdate, Battery, Friend, FriendsResult, Game, InstallWindowNews, OwnedResult, PlaySession, Preferences, SteamLibrary, Session, Toggle, Volume, GameDetails, Picture } from "./types";
@@ -13,7 +16,7 @@ const runsInTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in wi
 
 export const loadLibrary = async (): Promise<Game[]> => {
   if (!runsInTauri) {
-    return previewLibrary();
+    return demo?.scene === "nogames" ? [] : previewLibrary(demo?.scene === "installing");
   }
   return invoke<Game[]>("get_library");
 };
@@ -59,8 +62,12 @@ export const onGameSession = async (
 
 export const getSession = async (): Promise<Session | null> => {
   if (!runsInTauri) {
+    // Only the Quick Menu has a game running: it opens over one.
+    if (!window.location.pathname.includes("quick-menu")) {
+      return null;
+    }
     const [game] = previewLibrary();
-    return { gameId: game?.id ?? "preview", startedAt: Date.now() - 72 * 60 * 1000, game };
+    return { gameId: game?.id ?? "preview", startedAt: (demo?.now?.getTime() ?? Date.now()) - 72 * 60 * 1000, game };
   }
   return invoke<Session | null>("get_session");
 };
@@ -77,28 +84,22 @@ const previewFriend = (id: string, name: string, presence: Friend["presence"], g
 });
 
 const previewFriends: Friend[] = [
-  previewFriend("1", "Kaori", "in-game", "Rocket League", "steam://joinlobby/0/0/1"),
-  previewFriend("2", "Mathis_R", "in-game", "Counter-Strike 2"),
+  previewFriend("1", "Kaori", "in-game", "Neon Drift", "steam://joinlobby/0/0/1"),
+  previewFriend("2", "Mathis_R", "in-game", "The Depths"),
   previewFriend("3", "Nyx", "online"),
-  previewFriend("4", "Bastien", "away"),
   previewFriend("5", "Lou", "offline"),
-];
-
-const previewPsnFriends: Friend[] = [
-  { id: "psn:1", network: "psn", name: "Hakoom_PS", avatar: null, presence: "in-game", game: "Astro Bot", platform: "PS5", joinUri: null },
-  { id: "psn:2", network: "psn", name: "Jade-77", avatar: null, presence: "offline", game: null, platform: null, joinUri: null },
 ];
 
 export const loadFriends = async (): Promise<FriendsResult> => {
   if (!runsInTauri) {
-    return { status: "ready", friends: previewFriends };
+    return demo?.scene === "nogames" ? { status: "not-configured" } : { status: "ready", friends: previewFriends };
   }
   return invoke<FriendsResult>("get_friends");
 };
 
 export const loadPsnFriends = async (): Promise<FriendsResult> => {
   if (!runsInTauri) {
-    return { status: "ready", friends: previewPsnFriends };
+    return { status: "not-configured" };
   }
   return invoke<FriendsResult>("get_psn_friends");
 };
@@ -133,7 +134,7 @@ export const setFriendPinned = async (friendId: string, pinned: boolean): Promis
 
 export const loadOwnedGames = async (): Promise<OwnedResult> => {
   if (!runsInTauri) {
-    return { status: "ready", games: previewOwned() };
+    return demo?.scene === "nogames" ? { status: "not-configured" } : { status: "ready", games: previewOwned() };
   }
   return invoke<OwnedResult>("get_owned_games");
 };
@@ -273,7 +274,7 @@ const previewPreferences: Preferences = {
   sounds: true,
   lightbar: true,
   quickMenuShortcut: null,
-  pinnedFriends: ["psn:2"],
+  pinnedFriends: [],
   version: "0.2.7",
   canUpdate: true,
 };
@@ -317,7 +318,7 @@ export const openReleasesPage = async (): Promise<void> => {
 
 export const checkForUpdate = async (): Promise<AvailableUpdate | null> => {
   if (!runsInTauri) {
-    return { version: "0.1.3" };
+    return null;
   }
   return invoke<AvailableUpdate | null>("check_for_update");
 };
@@ -358,6 +359,27 @@ export const setLightbar = async (game: Game): Promise<void> => {
   }
 };
 
+export type ArtColor = [number, number, number];
+
+/** The formats `lightbar.rs` reads from disk. */
+const READ_BY_LIGHT_BAR = /^(?!https?:).*\.(jpe?g|png)$/i;
+
+/** The color of the artwork a game is shown with, to light what is around it.
+ *  Local JPEG and PNG files are read like for the light bar; the rest is read
+ *  from the image on screen. The name's own hue stands in when neither works. */
+export const getArtColor = async (game: Game, image: string | null = game.images.header ?? game.images.hero): Promise<ArtColor> => {
+  if (!runsInTauri) {
+    return previewColor(game);
+  }
+  const url = image && !READ_BY_LIGHT_BAR.test(image) ? imageUrl(image) : null;
+  const sampled = url ? await sampleArtColor(url) : null;
+  return sampled ?? invoke<ArtColor>("get_art_color", { image, fallbackHue: hueOf(game.name) });
+};
+
+export type Stores = { steam: boolean; epic: boolean };
+
+export const getStores = async (): Promise<Stores> => (runsInTauri ? invoke<Stores>("get_stores") : { steam: true, epic: false });
+
 export const releaseLightbar = async (): Promise<void> => {
   if (runsInTauri) {
     await invoke("release_lightbar");
@@ -390,8 +412,8 @@ export const openGameBarSettings = async (): Promise<void> => {
 };
 
 let previewOutputs: AudioOutput[] = [
-  { id: "tv", name: "LG TV", detail: "NVIDIA High Definition Audio", kind: "display", current: false },
-  { id: "speakers", name: "Speakers", detail: "Scarlett 2i2 USB", kind: "speakers", current: true },
+  { id: "tv", name: "Living Room TV", detail: "NVIDIA High Definition Audio", kind: "display", current: true },
+  { id: "speakers", name: "Speakers", detail: "Scarlett 2i2 USB", kind: "speakers", current: false },
   { id: "pad", name: "Headset", detail: "DualSense Wireless Controller", kind: "controller", current: false },
 ];
 
@@ -410,28 +432,28 @@ export const setAudioOutput = async (output: AudioOutput): Promise<void> => {
   await invoke("set_audio_output", { id: output.id });
 };
 
-const previewShot = (hue: number): Picture => {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900"><defs><radialGradient id="g" cx="30%" cy="30%" r="80%"><stop offset="0" stop-color="hsl(${hue} 80% 55%)"/><stop offset="1" stop-color="hsl(${hue + 40} 60% 8%)"/></radialGradient></defs><rect width="1600" height="900" fill="url(#g)"/></svg>`;
-  const url = `data:image/svg+xml,${encodeURIComponent(svg)}`;
-  return { thumbnail: url, full: url };
-};
-
 export const loadGameDetails = async (game: Game): Promise<GameDetails> => {
   if (!runsInTauri) {
-    const hue = hueOf(game.name);
+    const glass = game.name === "Glass City";
+    const screenshots = Array.from({ length: 6 }, (_, index) => {
+      const url = previewScreenshot(game.name, index);
+      return { thumbnail: url, full: url };
+    });
     return {
       store:
         game.store === "steam"
           ? {
-              description: `${game.name} drops you into a world that keeps changing around you. Explore, fight and build your way through a story shaped by your choices.`,
-              genres: ["Action", "Adventure", "RPG"],
-              developers: ["Lantern Works"],
-              releaseDate: "12 Mar 2024",
-              screenshots: [0, 50, 110, 200, 280].map((shift) => previewShot((hue + shift) % 360)),
+              description: glass
+                ? "Follow the thread of a floating city where every window hides a puzzle, and bring the light back to its darkened districts."
+                : "Pilot a two-seat submersible through a drowned world, chart its trenches, and follow the song of something very large.",
+              genres: glass ? ["Puzzle", "Exploration"] : ["Adventure", "Exploration"],
+              developers: [glass ? "Paper Lantern Games" : "Lanternfish Works"],
+              releaseDate: glass ? null : "Mar 14, 2025",
+              screenshots: [],
             }
           : null,
       installDir: game.store === "steam" ? `D:\\SteamLibrary\\steamapps\\common\\${game.name}` : null,
-      screenshots: [],
+      screenshots,
     };
   }
   return invoke<GameDetails>("get_game_details", { gameId: game.id });
@@ -565,7 +587,8 @@ export const setSwitchGameSetting = async (game: Game, env: string, value: strin
 export const resetSwitchGameSettings = async (game: Game): Promise<GameSetting[]> =>
   invoke<GameSetting[]>("reset_switch_game_settings", { gameId: game.id });
 
-export const getControllers = async (): Promise<Controller[]> => (runsInTauri ? invoke<Controller[]>("get_controllers") : []);
+export const getControllers = async (): Promise<Controller[]> =>
+  runsInTauri ? invoke<Controller[]>("get_controllers") : previewControllers(demo?.controllers ?? 0);
 
 /** The controllers connected, whenever one comes or goes or its battery changes. */
 export const onControllersChanged = async (handle: (controllers: Controller[]) => void): Promise<() => void> =>

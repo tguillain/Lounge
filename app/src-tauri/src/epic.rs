@@ -269,6 +269,11 @@ fn data_dir() -> PathBuf {
     program_data().join("Epic").join("EpicGamesLauncher").join("Data")
 }
 
+/// Whether the Epic Games Launcher has ever run on this computer.
+pub fn is_present() -> bool {
+    data_dir().is_dir()
+}
+
 fn installed_items_dir() -> PathBuf {
     program_data()
         .join("Epic")

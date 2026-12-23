@@ -1,8 +1,10 @@
 <script lang="ts">
   import { imageUrl } from "$lib/api";
+  import Avatar from "./Avatar.svelte";
+  import Icon, { type IconName } from "./Icon.svelte";
   import { downloadLabel } from "$lib/downloads";
-  import { lastPlayedLabel, placeholderArt, playTimeValue, sizeLabel, storeLabel } from "$lib/format";
-  import { creditsLine, genresLine, libraryFolder, picturesOf, type DetailAction, type DetailSpot } from "$lib/game-detail";
+  import { lastPlayedLabel, playTimeValue, sizeLabel, storeLabel } from "$lib/format";
+  import { aboutParts, installProgress, libraryFolder, picturesOf, type DetailAction, type DetailSpot } from "$lib/game-detail";
   import { durationLabel, recentMinutes, sessionMinutes, sessionsOf, weekTotals } from "$lib/stats";
   import type { AchievementsResult, DetailsResult, Friend, Game, PlaySession } from "$lib/types";
 
@@ -24,6 +26,9 @@
     onOpenPicture: (index: number) => void;
   };
 
+  /** Past this, a name takes two lines at a smaller size. */
+  const LONG_NAME = 24;
+
   let {
     game,
     details,
@@ -42,14 +47,17 @@
     onOpenPicture,
   }: Props = $props();
 
-  const MAX_AVATARS = 3;
-
   const logo = $derived(imageUrl(game.images.logo));
   const logoUrl = $derived(logo && !isBroken(logo) ? logo : null);
   const ready = $derived(details.status === "ready" ? details : null);
   const store = $derived(ready?.store ?? null);
-  const genres = $derived(genresLine(store));
-  const credits = $derived(creditsLine(store));
+  const about = $derived.by(() => {
+    const parts = aboutParts(store);
+    const line = parts.length > 0 ? parts : [storeLabel(game.store)];
+    return [...(running ? ["Now playing"] : []), ...line, ...(game.hidden ? ["Hidden from Home"] : [])];
+  });
+  const installing = $derived(game.download && game.download.kind !== "update" ? game.download : null);
+  const progress = $derived(installing ? installProgress(installing) : null);
   const gallery = $derived(picturesOf(ready));
   const lastPlayed = $derived(lastPlayedLabel(game.lastPlayed, now.getTime() / 1000));
   const playTime = $derived(playTimeValue(game.playTime));
@@ -78,15 +86,14 @@
     switch (action) {
       case "play":
         if (running) {
-          return "Back to game";
-        }
-        if (!game.installed && game.store === "switch") {
-          return game.download?.kind === "convert" ? "Converting…" : "Convert";
+          return "Back to Game";
         }
         if (!game.installed) {
-          return "Install";
+          return game.store === "switch" ? "Convert" : "Install";
         }
-        return game.download?.kind === "install" ? "Installing…" : "Play";
+        return "Play";
+      case "else":
+        return "Play Something Else";
       case "settings":
         return "Settings";
       case "players":
@@ -94,80 +101,74 @@
       case "achievements":
         return trophies ? `${trophies.unlocked} of ${trophies.total}` : "Achievements";
       case "folder":
-        return "Game folder";
+        return "Game Folder";
       case "options":
         return "More";
     }
   };
+
+  const actionIcon = (action: DetailAction): IconName | null => {
+    switch (action) {
+      case "play":
+        return !game.installed ? "download" : "play";
+      case "achievements":
+        return "trophy";
+      case "settings":
+        return "sliders";
+      case "players":
+        return "players";
+      case "folder":
+        return "folder";
+      case "options":
+        return "more";
+      case "else":
+        return null;
+    }
+  };
 </script>
 
-<section class="detail" aria-label="{game.name} details">
+<section class="detail" class:installing={installing !== null} aria-label="{game.name} details">
   <div class="intro">
-    <div class="chips">
-      <span class="chip">{storeLabel(game.store)}</span>
-      {#if running}
-        <span class="chip live"><span class="live-dot"></span>Now playing</span>
-      {:else if game.download}
-        <span class="chip busy">{downloadLabel(game.download)}</span>
-      {:else if !game.installed}
-        <span class="chip">{game.store === "switch" ? "Not converted" : "Not installed"}</span>
-      {:else}
-        <span class="chip installed">Installed</span>
-      {/if}
-      {#if game.hidden}
-        <span class="chip">Hidden from Home</span>
-      {/if}
-    </div>
-
-    <div class="title-slot">
+    <div class="title">
       {#if logoUrl}
         <img class="logo" class:light={game.images.logoIsDark} src={logoUrl} alt={game.name} onerror={() => onBroken(logoUrl)} />
       {:else}
-        <h1>{game.name}</h1>
+        <h1 class:long={game.name.length > LONG_NAME}>{game.name}</h1>
       {/if}
     </div>
 
-    {#if genres}
-      <p class="genres">{genres}</p>
-    {/if}
+    <p class="about">
+      {#each about as part, index (index)}
+        {#if index > 0}
+          <span class="dot" aria-hidden="true">·</span>
+        {/if}
+        <span>{part}</span>
+      {/each}
+      {#if game.download?.kind === "update"}
+        <span class="dot" aria-hidden="true">·</span>
+        <span>{downloadLabel(game.download)}</span>
+      {/if}
+    </p>
+
     {#if store?.description}
       <p class="description">{store.description}</p>
     {:else if details.status === "loading" && game.store === "steam"}
-      <p class="description muted">Loading the store page…</p>
-    {/if}
-    {#if credits}
-      <p class="credits">{credits}</p>
+      <p class="description loading">Loading the store page…</p>
     {/if}
 
     <div class="actions">
       {#each actions as action, index (action)}
+        {@const icon = actionIcon(action)}
         <button
           type="button"
-          class="action"
-          class:primary={action === "play"}
+          class="btn"
+          class:wide={action === "play" || action === "else"}
           class:focused={isFocused("actions", index)}
-          class:complete={action === "achievements" && trophies !== null && trophies.unlocked === trophies.total}
           onpointerenter={() => onFocus({ row: "actions", index })}
           onclick={() => onAction(action)}
         >
-          {#if action === "play"}
-            {#if !game.installed}
-              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18a4.5 4.5 0 0 1-.5-9A6 6 0 0 1 18 8a4 4 0 0 1 0 8" /><path d="M12 12v8M9 17l3 3 3-3" /></svg>
-            {:else if running}
-              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
-            {:else}
-              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24"><path d="M6 3.8v16.4a1 1 0 0 0 1.5.9l13.2-8.2a1 1 0 0 0 0-1.8L7.5 2.9A1 1 0 0 0 6 3.8z" fill="currentColor" /></svg>
-            {/if}
-          {:else if action === "achievements"}
-            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z" /><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3" /></svg>
-          {:else if action === "settings"}
-            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></svg>
-          {:else if action === "players"}
-            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3" /><path d="M3 20a6 6 0 0 1 12 0" /><circle cx="17" cy="9" r="2.5" /><path d="M16 14.5a5 5 0 0 1 5 5.5" /></svg>
-          {:else if action === "folder"}
-            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg>
-          {:else}
-            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>
+          {#if icon}
+            <Icon name={icon} size={icon === "play" ? 30 : 32} />
           {/if}
           {actionLabel(action)}
         </button>
@@ -178,174 +179,163 @@
     {/if}
   </div>
 
-  <div class="stats" aria-label="About this game">
-    <div class="stat">
-      <span class="stat-label">Play time</span>
-      <span class="stat-value">{playTime ?? (game.playTime === 0 ? "Not played yet" : "—")}</span>
-      {#if recent > 0}
-        <span class="stat-note">{durationLabel(recent)} in the last 2 weeks</span>
-      {/if}
-      {#if played.length > 0}
-        <span class="spark" role="img" aria-label="Your play time on {game.name} per week, over the last 12 weeks">
-          {#each weeks as week, index (index)}
-            <span
-              class="spark-bar"
-              class:current={week.current}
-              style:height="{week.minutes === 0 ? 2 : Math.max(4, Math.round((week.minutes / busiestWeek) * 26))}px"
-            ></span>
-          {/each}
-        </span>
-      {/if}
-    </div>
-    <div class="stat">
-      <span class="stat-label">Last played</span>
-      <span class="stat-value">{running ? "Right now" : (lastPlayed ?? (game.playTime === null ? "—" : "Never"))}</span>
-      {#if lastSession && !running}
-        <span class="stat-note">Last session {durationLabel(sessionMinutes(lastSession))}</span>
-      {/if}
-      {#if played.length > 1}
-        <span class="stat-note">Longest {durationLabel(longest)}</span>
-      {/if}
-    </div>
-    <div class="stat">
-      <span class="stat-label">Friends playing</span>
-      <span class="stat-row">
-        <span class="stat-value">{friends.length > 0 ? friends.length : "None"}</span>
-        {#if friends.length > 0}
-          <span class="avatars" aria-label={friends.map((friend) => friend.name).join(", ")}>
-            {#each friends.slice(0, MAX_AVATARS) as friend (friend.id)}
-              <span class="avatar" style:background={placeholderArt(friend.name)}>
-                {#if friend.avatar}
-                  <img src={friend.avatar} alt="" />
-                {:else}
-                  {friend.name.slice(0, 1).toUpperCase()}
-                {/if}
-              </span>
+  {#if installing && progress}
+    <section class="install" aria-label="Installation">
+      <div class="install-line">
+        <span class="install-title">{progress.title}</span>
+        <span class="install-note">{progress.note}</span>
+      </div>
+      <div
+        class="track"
+        role="progressbar"
+        aria-label="Installing {game.name}"
+        aria-valuemin="0"
+        aria-valuemax="100"
+        aria-valuenow={installing.percent ?? undefined}
+      >
+        <div class="bar" style:width="{installing.percent ?? 0}%"></div>
+      </div>
+    </section>
+  {:else}
+    <section class="stats" aria-label="About this game">
+      <div class="stat">
+        <div class="stat-text">
+          <span class="stat-label">Play time</span>
+          <span class="stat-value">{playTime ?? (game.playTime === 0 ? "Not played yet" : "—")}</span>
+          {#if recent > 0}
+            <span class="stat-note">{durationLabel(recent)} in the last 2 weeks</span>
+          {/if}
+        </div>
+        {#if played.length > 0}
+          <div class="spark" role="img" aria-label="Your play time on {game.name} per week, over the last 12 weeks">
+            {#each weeks as week, index (index)}
+              <span
+                class:current={week.current}
+                style:height="{week.minutes === 0 ? 0.04 : Math.max(0.08, (week.minutes / busiestWeek) * 0.52)}rem"
+              ></span>
             {/each}
-          </span>
+          </div>
         {/if}
-      </span>
-    </div>
-    <div class="stat">
-      <span class="stat-label">Storage</span>
-      <span class="stat-value">{game.installed ? (size ?? "—") : "Not installed"}</span>
-      {#if folder && game.installed}
-        <span class="stat-note" title={ready?.installDir ?? undefined}>{folder}</span>
-      {/if}
-    </div>
-  </div>
+      </div>
+      <div class="stat">
+        <div class="stat-text">
+          <span class="stat-label">Last played</span>
+          <span class="stat-value">{running ? "Right now" : (lastPlayed ?? (game.playTime === null ? "—" : "Never"))}</span>
+          {#if lastSession && !running}
+            <span class="stat-note">Last session {durationLabel(sessionMinutes(lastSession))}</span>
+          {/if}
+          {#if lastSession && longest > sessionMinutes(lastSession)}
+            <span class="stat-note">Longest {durationLabel(longest)}</span>
+          {/if}
+        </div>
+      </div>
+      <div class="stat">
+        <div class="stat-text">
+          <span class="stat-label">Friends playing</span>
+          <span class="stat-value" title={friends.map((friend) => friend.name).join(", ")}>
+            {friends.length === 0 ? "None" : friends.length === 1 ? friends[0].name : `${friends[0].name} +${friends.length - 1}`}
+          </span>
+          {#if friends.length > 0}
+            <span class="stat-note">Playing now</span>
+          {/if}
+        </div>
+        {#if friends.length > 0}
+          <Avatar friend={friends[0]} size={72} />
+        {/if}
+      </div>
+      <div class="stat">
+        <div class="stat-text">
+          <span class="stat-label">Storage</span>
+          <span class="stat-value">{game.installed ? (size ?? "—") : "Not installed"}</span>
+          {#if folder && game.installed}
+            <span class="stat-note" title={ready?.installDir ?? undefined}>{folder}</span>
+          {/if}
+        </div>
+      </div>
+    </section>
 
-  {#if gallery}
-    <section class="pictures" aria-label={gallery.title}>
-      <h2>{gallery.title}</h2>
-      <div class="strip">
-        {#each gallery.pictures as picture, index (picture.full)}
+    <!-- Kept when empty, so the statistics stay where they are. -->
+    <section class="pictures" aria-label={gallery?.title}>
+        {#each gallery?.pictures ?? [] as picture, index (picture.full)}
           {@const thumb = imageUrl(picture.thumbnail)}
+          {@const shown = thumb && !isBroken(thumb) ? thumb : null}
+          {@const focused = isFocused("pictures", index)}
           <button
             type="button"
             class="picture"
-            class:focused={isFocused("pictures", index)}
-            aria-label="Open screenshot {index + 1} of {gallery.pictures.length}"
+            class:focused
+            aria-label="Open screenshot {index + 1} of {gallery?.pictures.length}"
             bind:this={pictureButtons[index]}
             onpointerenter={() => onFocus({ row: "pictures", index })}
             onclick={() => onOpenPicture(index)}
           >
-            {#if thumb && !isBroken(thumb)}
-              <img src={thumb} alt="" loading="lazy" decoding="async" onerror={() => onBroken(thumb)} />
+            {#if focused && shown}
+              <span class="lit" aria-hidden="true" style:background-image={`url("${shown}")`}></span>
             {/if}
+            <span class="art">
+              {#if shown}
+                <img src={shown} alt="" loading="lazy" decoding="async" onerror={() => onBroken(shown)} />
+              {/if}
+            </span>
           </button>
         {/each}
-      </div>
     </section>
   {/if}
 </section>
 
 <style>
+  /* One column from the title to the screenshots: nothing has a place of its own to collide with. */
   .detail {
-    flex: 1;
-    min-height: 0;
+    position: absolute;
+    inset: 0;
     display: flex;
     flex-direction: column;
-    gap: 22px;
-    padding-bottom: 8px;
-    animation: rise 0.3s var(--ease);
+    padding: 1.24rem 0 0.64rem;
+    pointer-events: none;
+  }
+
+  .intro,
+  .stats,
+  .pictures,
+  .install {
+    pointer-events: auto;
   }
 
   .intro {
-    flex: 1;
-    min-height: 0;
-    max-width: 680px;
+    flex: none;
+    margin-left: var(--gutter);
+    width: 11rem;
     display: flex;
     flex-direction: column;
-    justify-content: flex-end;
-    gap: 12px;
+    align-items: flex-start;
+    animation: rise 0.3s var(--ease);
   }
 
-  .chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-
-  .chip {
-    padding: 5px 12px;
-    border-radius: 999px;
-    background: var(--glass);
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    font-size: 13px;
-    font-weight: 600;
-    display: flex;
-    align-items: center;
-    gap: 7px;
-  }
-
-  .chip.installed {
-    background: rgba(48, 209, 88, 0.16);
-    border-color: rgba(48, 209, 88, 0.35);
-    color: #7ee2a0;
-  }
-
-  .chip.live {
-    color: var(--live-text);
-  }
-
-  .chip.busy {
-    color: #64d2ff;
-  }
-
-  .live-dot {
-    width: 7px;
-    height: 7px;
-    border-radius: 999px;
-    background: var(--live);
-  }
-
-  .title-slot {
-    flex: 0 1 110px;
-    min-height: 60px;
+  /* Sits under the top bar. A logo of any shape, or a two-line name, stands on the same baseline. */
+  .title {
+    min-height: 1.3rem;
     display: flex;
     align-items: flex-end;
   }
 
   .logo {
-    max-width: 520px;
-    max-height: 100%;
+    width: 7.6rem;
+    max-height: 1.3rem;
     object-fit: contain;
     object-position: left bottom;
-    filter: drop-shadow(0 6px 30px rgba(0, 0, 0, 0.45));
+    filter: drop-shadow(0 0.04rem 0.24rem rgba(0, 0, 0, 0.45));
   }
 
   .logo.light {
-    filter: brightness(0) invert(1) drop-shadow(0 6px 30px rgba(0, 0, 0, 0.45));
+    filter: brightness(0) invert(1) drop-shadow(0 0.04rem 0.24rem rgba(0, 0, 0, 0.45));
   }
 
   h1 {
     margin: 0;
-    font-size: 60px;
-    line-height: 1.02;
-    font-weight: 800;
-    letter-spacing: -0.03em;
-    text-shadow: 0 6px 40px rgba(0, 0, 0, 0.35);
+    font-size: 0.76rem;
+    line-height: 0.92rem;
+    font-weight: 700;
+    letter-spacing: -0.025em;
     display: -webkit-box;
     -webkit-line-clamp: 2;
     line-clamp: 2;
@@ -353,250 +343,276 @@
     overflow: hidden;
   }
 
-  .genres {
-    margin: 0;
-    font-size: 17px;
-    font-weight: 600;
-    color: #e5e5ea;
+  h1.long {
+    font-size: 0.54rem;
+    line-height: 0.64rem;
+  }
+
+  .about {
+    margin: 0.3rem 0 0;
+    display: flex;
+    gap: 0.14rem;
+    line-height: 0.36rem;
+    font-weight: 500;
+    color: var(--text-strong);
+    white-space: nowrap;
+  }
+
+  .dot {
+    color: var(--text-dim);
   }
 
   .description {
-    margin: 0;
-    max-width: 600px;
-    font-size: 16px;
-    line-height: 1.5;
-    color: #d1d1d6;
+    width: 9rem;
+    margin: 0.16rem 0 0;
+    line-height: 0.4rem;
+    text-wrap: pretty;
     display: -webkit-box;
-    -webkit-line-clamp: 3;
-    line-clamp: 3;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
   }
 
-  .description.muted,
-  .credits {
-    color: var(--text-tertiary);
-  }
-
-  .credits {
-    margin: 0;
-    font-size: 14px;
+  .description.loading {
+    color: var(--text-secondary);
   }
 
   .actions {
-    margin-top: 8px;
+    margin-top: 0.36rem;
     display: flex;
-    flex-wrap: wrap;
-    gap: 12px;
+    gap: 0.24rem;
   }
 
-  .action {
-    height: 52px;
-    padding: 0 22px;
-    border-radius: 999px;
-    border: 1px solid rgba(255, 255, 255, 0.16);
-    background: rgba(255, 255, 255, 0.12);
-    color: var(--text);
-    font-size: 15px;
-    font-weight: 600;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    cursor: pointer;
-    transition:
-      background 0.15s ease,
-      color 0.15s ease,
-      box-shadow 0.15s ease,
-      transform 0.15s ease;
+  /* With no statistics to make room for, the title keeps the design's full height:
+     a 430×219 logo from 190 to 409, and the buttons at 618. */
+  .installing .title {
+    min-height: 2.85rem;
   }
 
-  .action.primary {
-    height: 56px;
-    padding: 0 34px;
-    border: 0;
-    background: rgba(245, 245, 247, 0.92);
-    color: var(--bg);
-    font-size: 17px;
+  .installing .logo {
+    max-height: 2.19rem;
   }
 
-  .action.complete svg {
-    color: #ffd60a;
+  .installing .about {
+    margin-top: 0.37rem;
   }
 
-  .action.focused {
-    transform: scale(1.04);
-    box-shadow:
-      0 0 0 3px var(--bg),
-      0 0 0 5.5px var(--text);
+  .installing .description {
+    min-height: 0.8rem;
   }
 
-  .action.primary.focused {
-    background: #fff;
+  .installing .actions {
+    margin-top: 0.4rem;
   }
 
-  .action:focus-visible {
-    outline: none;
+  .wide {
+    padding: 0 0.44rem;
   }
 
   .error {
-    margin: 0;
-    font-size: 15px;
-    color: #ff8a80;
+    margin: 0.12rem 0 0;
+    font-size: 0.25rem;
+    color: var(--danger);
   }
 
   .stats {
+    flex: none;
+    height: 1.14rem;
+    margin: auto var(--gutter) 0;
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 16px;
   }
 
   .stat {
     min-width: 0;
-    padding: 16px 20px;
-    border-radius: 18px;
-    background: rgba(255, 255, 255, 0.07);
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    padding: 0 0.4rem;
     display: flex;
-    flex-direction: column;
-    gap: 6px;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 0.16rem;
   }
 
-  .stat-label {
-    font-size: 13px;
+  .stat:first-child {
+    padding-left: 0;
+  }
+
+  .stat + .stat {
+    box-shadow: inset 0.01rem 0 0 var(--line);
+  }
+
+  .stat-text {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-self: flex-start;
+    gap: 0.04rem;
+    white-space: nowrap;
+  }
+
+  .stat-label,
+  .stat-note {
+    font-size: 0.23rem;
+    line-height: 0.3rem;
     font-weight: 500;
-    color: var(--text-tertiary);
+    color: rgba(255, 255, 255, 0.8);
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .stat-value {
-    font-size: 26px;
-    font-weight: 700;
-    letter-spacing: -0.02em;
-    white-space: nowrap;
+    font-size: 0.38rem;
+    line-height: 0.46rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
     overflow: hidden;
     text-overflow: ellipsis;
   }
 
-  .stat-row {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-  }
-
-  .stat-note {
-    font-size: 13px;
-    color: var(--text-tertiary);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+  .stat :global(.avatar) {
+    align-self: flex-end;
+    margin-bottom: 0.02rem;
   }
 
   .spark {
-    margin-top: 4px;
-    height: 26px;
+    flex: none;
+    width: 1.04rem;
+    height: 0.56rem;
+    margin-bottom: 0.07rem;
     display: flex;
     align-items: flex-end;
-    gap: 3px;
+    gap: 0.04rem;
   }
 
-  .spark-bar {
+  .spark span {
     flex: 1;
-    border-radius: 2px;
-    background: rgba(255, 255, 255, 0.24);
+    border-radius: 0.02rem;
+    background: rgba(255, 255, 255, 0.42);
   }
 
-  .spark-bar.current {
-    background: var(--text);
+  .spark span.current {
+    background: #fff;
   }
 
-  .avatars {
-    display: flex;
-  }
-
-  .avatar {
-    width: 28px;
-    height: 28px;
-    border-radius: 999px;
-    border: 2px solid #1f1f23;
-    overflow: hidden;
-    display: grid;
-    place-items: center;
-    font-size: 12px;
-    font-weight: 700;
-  }
-
-  .avatar + .avatar {
-    margin-left: -8px;
-  }
-
-  .avatar img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
-
+  /* Room around the row for the light of the focused screenshot. */
   .pictures {
+    flex: none;
+    height: 3.4rem;
+    margin-top: -0.32rem;
+    padding: 0.8rem var(--gutter);
     display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-
-  h2 {
-    margin: 0;
-    font-size: 17px;
-    font-weight: 600;
-  }
-
-  .strip {
-    display: flex;
-    gap: 16px;
+    gap: 0.4rem;
     overflow-x: auto;
-    /* Room for the focused screenshot: it grows 4% and gets a 5.5px ring,
-       which the sideways scrolling would otherwise clip. */
-    margin: -16px calc(var(--page-gutter, 64px) * -1) 0;
-    padding: 16px var(--page-gutter, 64px);
-    scroll-padding: 0 var(--page-gutter, 64px);
+    scroll-padding: 0 var(--gutter);
     scrollbar-width: none;
   }
 
-  .strip::-webkit-scrollbar {
+  .pictures::-webkit-scrollbar {
     display: none;
   }
 
   .picture {
-    flex: 0 0 calc((100% - 80px) / 5.4);
-    aspect-ratio: 16 / 9;
+    position: relative;
+    flex: 0 0 3.2rem;
+    height: 1.8rem;
     padding: 0;
     border: 0;
-    border-radius: 14px;
-    overflow: hidden;
-    background: rgba(255, 255, 255, 0.08);
+    background: none;
     cursor: pointer;
-    transition:
-      transform 0.15s ease,
-      box-shadow 0.15s ease;
-  }
-
-  .picture img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
-
-  .picture.focused {
-    transform: scale(1.04);
-    box-shadow:
-      0 0 0 3px var(--bg),
-      0 0 0 5.5px var(--text);
   }
 
   .picture:focus-visible {
     outline: none;
   }
 
+  .lit,
+  .art {
+    position: absolute;
+    inset: 0;
+  }
+
+  .lit {
+    z-index: 0;
+    background-size: cover;
+    filter: blur(0.4rem) saturate(1.5);
+    transform: scale(1.22);
+  }
+
+  .art {
+    z-index: 1;
+    border-radius: 0.16rem;
+    overflow: hidden;
+    background: var(--fill-soft);
+    transition:
+      transform 0.28s var(--ease),
+      box-shadow 0.28s ease;
+  }
+
+  .art img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    filter: brightness(0.82);
+  }
+
+  .focused .art {
+    z-index: 2;
+    transform: scale(1.1);
+    box-shadow:
+      var(--ring),
+      var(--lift);
+  }
+
+  .focused .art img {
+    filter: none;
+  }
+
+  .install {
+    flex: none;
+    margin: auto var(--gutter) 1.22rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+  }
+
+  .install-line {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+  }
+
+  .install-title {
+    font-size: 0.48rem;
+    line-height: 0.56rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .install-note {
+    font-size: 0.25rem;
+    font-weight: 500;
+    color: rgba(255, 255, 255, 0.84);
+  }
+
+  .track {
+    height: 0.12rem;
+    border-radius: 0.06rem;
+    background: var(--line);
+    overflow: hidden;
+  }
+
+  .bar {
+    height: 100%;
+    border-radius: 0.06rem;
+    background: #fff;
+    transition: width 0.6s var(--ease);
+  }
+
   @keyframes rise {
     from {
       opacity: 0;
-      transform: translateY(24px);
+      transform: translateY(0.24rem);
     }
   }
 </style>

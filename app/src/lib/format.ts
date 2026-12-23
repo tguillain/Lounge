@@ -62,17 +62,6 @@ export const totalPlayTimeLabel = (minutes: number | null): string | null => {
   return value ? `${value} played` : null;
 };
 
-export const greeting =(date: Date): string => {
-  const hour = date.getHours();
-  if (hour >= 5 && hour < 12) {
-    return "Good morning";
-  }
-  if (hour >= 12 && hour < 18) {
-    return "Good afternoon";
-  }
-  return "Good evening";
-};
-
 export const playTimeLabel = (startedAtMs: number, nowMs: number): string => {
   const minutes = Math.max(0, Math.floor((nowMs - startedAtMs) / 60_000));
   if (minutes < 1) {
@@ -84,9 +73,9 @@ export const playTimeLabel = (startedAtMs: number, nowMs: number): string => {
 };
 
 export const dateLabel = (date: Date): string =>
-  date.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
+  date.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
 
-export const clockLabel =(date: Date): string => date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+export const clockLabel = (date: Date): string => date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
 
 export const hueOf = (text: string): number => {
   let hash = 0;

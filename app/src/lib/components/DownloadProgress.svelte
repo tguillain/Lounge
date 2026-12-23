@@ -2,61 +2,57 @@
   import { downloadLabel } from "$lib/downloads";
   import type { Download } from "$lib/types";
 
-  type Props = { download: Download };
-
-  let { download }: Props = $props();
+  /** label: what to say over the artwork; a bar when there is a percentage. */
+  let { download = null, label = null }: { download?: Download | null; label?: string | null } = $props();
 </script>
 
-<span class="badge" class:paused={download.state !== "downloading"}>
-  <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />
-  </svg>
-  {downloadLabel(download)}
+<span class="progress">
+  <span class="text">{label ?? (download ? downloadLabel(download) : "")}</span>
+  {#if download && download.percent !== null}
+    <span class="track" aria-hidden="true">
+      <span class="bar" class:paused={download.state !== "downloading"} style:width="{download.percent}%"></span>
+    </span>
+  {/if}
 </span>
-{#if download.percent !== null}
-  <span class="track" aria-hidden="true">
-    <span class="bar" class:paused={download.state !== "downloading"} style:width="{download.percent}%"></span>
-  </span>
-{/if}
 
 <style>
-  .badge {
-    position: absolute;
-    top: 10px;
-    left: 10px;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 4px 10px;
-    border-radius: 999px;
-    background: rgba(10, 10, 12, 0.85);
-    font-size: 12px;
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-    color: var(--text);
-  }
-
-  .badge.paused {
-    color: var(--text-tertiary);
-  }
-
-  .track {
+  .progress {
     position: absolute;
     left: 0;
     right: 0;
     bottom: 0;
-    height: 5px;
-    background: rgba(10, 10, 12, 0.7);
+    padding: 0.6rem 0.2rem 0.18rem;
+    background: linear-gradient(0deg, rgba(0, 0, 0, 0.9), rgba(0, 0, 0, 0.6) 50%, rgba(0, 0, 0, 0));
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    text-align: left;
+  }
+
+  .text {
+    font-size: 0.23rem;
+    font-weight: 600;
+    line-height: 0.28rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .track {
+    display: block;
+    height: 0.08rem;
+    border-radius: 0.04rem;
+    background: rgba(255, 255, 255, 0.35);
+    overflow: hidden;
   }
 
   .bar {
     display: block;
     height: 100%;
-    background: var(--text);
+    border-radius: 0.04rem;
+    background: #fff;
     transition: width 0.6s var(--ease);
   }
 
   .bar.paused {
-    background: var(--text-tertiary);
+    background: rgba(255, 255, 255, 0.6);
   }
 </style>

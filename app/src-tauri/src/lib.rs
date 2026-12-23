@@ -387,8 +387,9 @@ fn get_controllers(controllers: tauri::State<'_, controllers::Controllers>) -> V
     controllers.list()
 }
 
-#[tauri::command]
-async fn set_lightbar(app: tauri::AppHandle, image: Option<String>, fallback_hue: f32) -> Result<(), String> {
+/// The color of a game's artwork: what the DualSense light bar shows and what
+/// the focused button casts on screen.
+async fn color_of_art(app: &tauri::AppHandle, image: Option<String>, fallback_hue: f32) -> Result<[u8; 3], String> {
     let colors_app = app.clone();
     let color = tauri::async_runtime::spawn_blocking(move || {
         image
@@ -396,10 +397,32 @@ async fn set_lightbar(app: tauri::AppHandle, image: Option<String>, fallback_hue
             .and_then(|path| colors_app.state::<lightbar::ColorCache>().color_of(&path))
     })
     .await
-    .map_err(|error| error.to_string())?
-    .unwrap_or_else(|| lightbar::hue_color(fallback_hue));
+    .map_err(|error| error.to_string())?;
+    Ok(color.unwrap_or_else(|| lightbar::hue_color(fallback_hue)))
+}
+
+#[tauri::command]
+async fn set_lightbar(app: tauri::AppHandle, image: Option<String>, fallback_hue: f32) -> Result<(), String> {
+    let color = color_of_art(&app, image, fallback_hue).await?;
     app.state::<pad::PadControl>().set_light(Some(color));
     Ok(())
+}
+
+#[tauri::command]
+async fn get_art_color(app: tauri::AppHandle, image: Option<String>, fallback_hue: f32) -> Result<[u8; 3], String> {
+    color_of_art(&app, image, fallback_hue).await
+}
+
+/// Which stores are on this computer, for the screen shown without any game.
+#[derive(serde::Serialize)]
+struct Stores {
+    steam: bool,
+    epic: bool,
+}
+
+#[tauri::command]
+fn get_stores() -> Stores {
+    Stores { steam: steam::steam_root().is_some(), epic: epic::is_present() }
 }
 
 #[tauri::command]
@@ -710,6 +733,8 @@ pub fn run() {
             is_dualsense_read_by_lounge,
             set_lightbar,
             release_lightbar,
+            get_art_color,
+            get_stores,
             launch_game,
             get_session,
             get_friends,

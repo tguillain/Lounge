@@ -1,9 +1,11 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import Icon, { type IconName } from "$lib/components/Icon.svelte";
   import BatteryIndicator from "$lib/components/BatteryIndicator.svelte";
   import SessionAchievements from "$lib/components/SessionAchievements.svelte";
   import Hints, { type Hint } from "$lib/components/Hints.svelte";
   import {
+    getArtColor,
     getAudioOutputs,
     getPreferences,
     getSession,
@@ -20,17 +22,19 @@
     setMuted,
     setVolume,
     watchControllerFamily,
+    type ArtColor,
     type ControllerFamilyName,
   } from "$lib/api";
   import { currentOutputLabel, markCurrent, outputTitle } from "$lib/audio";
-  import { clockLabel, dateLabel, placeholderArt, playTimeLabel, totalPlayTimeLabel } from "$lib/format";
+  import { demo } from "$lib/demo";
+  import { clockLabel, dateLabel, placeholderArt, playTimeLabel, playTimeValue } from "$lib/format";
   import type { PadAction } from "$lib/input/gamepad-mapping";
   import { confirmationOf } from "$lib/power";
   import { FIRST_SPOT, QUICK_ROWS, itemAt, moveSpot, spotOf, stepVolume, type QuickItem, type Spot } from "$lib/quick-menu";
   import { playSound, type Sound } from "$lib/sounds";
   import type { AchievementsResult, AudioOutput, Session, Volume } from "$lib/types";
 
-  type SheetEntry = { id: string; label: string; value?: string; danger?: boolean; run: () => void };
+  type SheetEntry = { id: string; label: string; value?: string; run: () => void };
   type Sheet =
     | { kind: "outputs" }
     | { kind: "confirm"; title: string; note: string; action: string; back: QuickItem; run: () => Promise<void> };
@@ -44,14 +48,26 @@
     Enter: "confirm",
     Escape: "back",
   };
+  const POWER_BUTTONS: Partial<Record<QuickItem, { label: string; icon: IconName }>> = {
+    settings: { label: "Settings", icon: "settings" },
+    sleep: { label: "Sleep", icon: "moon" },
+    restart: { label: "Restart", icon: "restart" },
+    "shut-down": { label: "Shut Down", icon: "power" },
+  };
   const SOUNDS: Partial<Record<PadAction, Sound>> = { up: "move", down: "move", left: "move", right: "move", confirm: "select", back: "back" };
 
   let session = $state<Session | null>(null);
-  let controllerFamily = $state<ControllerFamilyName>("playstation");
-  let now = $state(new Date());
+  let controllerFamily = $state<ControllerFamilyName>(demo?.pad ?? "playstation");
+  let now = $state(demo?.now ?? new Date());
+  let glow = $state<ArtColor>([255, 255, 255]);
   let spot = $state<Spot>(FIRST_SPOT);
   let sheet = $state<Sheet | null>(null);
   let sheetIndex = $state(0);
+  let sheetList = $state<HTMLElement>();
+
+  $effect(() => {
+    sheetList?.children[sheetIndex]?.scrollIntoView({ block: "nearest" });
+  });
   let outputs = $state<AudioOutput[] | null>(null);
   let volume = $state<Volume | null>(null);
   let achievements = $state<AchievementsResult | null>(null);
@@ -62,17 +78,19 @@
 
   const focused = $derived(sheet ? null : itemAt(spot));
   const gameName = $derived(session?.game?.name ?? "your game");
-  const timeLine = $derived.by(() => {
-    if (!session) {
-      return null;
-    }
-    const played = playTimeLabel(session.startedAt, now.getTime());
-    const total = session.game?.playTime ? totalPlayTimeLabel(session.game.playTime) : null;
-    return total ? `${played} · ${total} in total` : played;
-  });
-  const artUrl = $derived(artBroken ? null : imageUrl(session?.game?.images.hero ?? session?.game?.images.header ?? null));
+  const playingFor = $derived(session ? playTimeLabel(session.startedAt, now.getTime()) : null);
+  const total = $derived(session?.game?.playTime ? playTimeValue(session.game.playTime) : null);
+  const artUrl = $derived(artBroken ? null : imageUrl(session?.game?.images.header ?? session?.game?.images.hero ?? null));
+  const demoGame = $derived(demo?.scene === "quickmenu" ? (session?.game?.images.hero ?? null) : null);
   const outputLabel = $derived(currentOutputLabel(outputs) ?? "…");
   const currentOutput = $derived(outputs?.find((output) => output.current) ?? null);
+  const outputIcon = $derived<IconName>(
+    currentOutput?.kind === "headphones" || currentOutput?.kind === "headset" || currentOutput?.kind === "controller"
+      ? "headphones"
+      : currentOutput?.kind === "display"
+        ? "display"
+        : "speakers",
+  );
   const soundOn = $derived(volume ? !volume.muted : true);
 
   const run = async (task: () => Promise<void>) => {
@@ -152,9 +170,6 @@
           1,
         );
         break;
-      case "mute":
-        toggleSound();
-        break;
       case "output":
         openSheet({ kind: "outputs" }, Math.max(0, outputs?.findIndex((output) => output.current) ?? 0));
         break;
@@ -175,7 +190,7 @@
     if (sheet?.kind === "confirm") {
       const confirm = sheet;
       return [
-        { id: "confirm", label: confirm.action, danger: true, run: () => run(confirm.run) },
+        { id: "confirm", label: confirm.action, run: () => run(confirm.run) },
         { id: "cancel", label: "Cancel", run: closeSheet },
       ];
     }
@@ -236,7 +251,7 @@
           { action: "back", label: "Back" },
         ]
       : [
-          { action: "navigate", label: focused === "volume" ? "Volume" : "Move" },
+          ...(focused === "volume" ? [{ action: "navigate" as const, label: "Volume" }] : []),
           { action: "confirm", label: focused === "volume" ? (soundOn ? "Mute" : "Unmute") : "Select" },
           { action: "back", label: "Resume" },
         ],
@@ -252,6 +267,11 @@
     getSession()
       .then((loaded) => {
         session = loaded;
+        if (loaded?.game) {
+          getArtColor(loaded.game)
+            .then((color) => (glow = color))
+            .catch(() => {});
+        }
         if (loaded?.game?.store === "steam") {
           loadAchievements(loaded.game)
             .then((result) => (achievements = result))
@@ -269,7 +289,7 @@
       .then((loaded) => (volume = loaded))
       .catch(() => (volume = null));
 
-    const clock = setInterval(() => (now = new Date()), CLOCK_REFRESH_MS);
+    const clock = setInterval(() => (now = demo?.now ?? new Date()), CLOCK_REFRESH_MS);
     const stopListening = onControllerAction(handleAction);
     const stopFamily = watchControllerFamily((family) => (controllerFamily = family));
 
@@ -283,59 +303,41 @@
 
 <svelte:window onkeydown={handleKeydown} oncontextmenu={(event) => event.preventDefault()} />
 
-{#snippet speakerIcon()}
-  {#if currentOutput?.kind === "headphones" || currentOutput?.kind === "headset" || currentOutput?.kind === "controller"}
-    <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15v-3a8 8 0 0 1 16 0v3" /><rect x="3" y="14" width="4.5" height="7" rx="1.6" /><rect x="16.5" y="14" width="4.5" height="7" rx="1.6" /></svg>
-  {:else if currentOutput?.kind === "display"}
-    <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8M12 16v4" /></svg>
-  {:else}
-    <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="3" width="12" height="18" rx="2.5" /><circle cx="12" cy="14" r="3" /><circle cx="12" cy="7.5" r="1" fill="currentColor" /></svg>
-  {/if}
-{/snippet}
+{#if demoGame}
+  <img class="demo-game" src={demoGame} alt="" />
+{/if}
+<!-- A click beside the panel resumes, as it would have reached the game. -->
+<button type="button" class="shade" aria-label="Resume" tabindex="-1" onclick={() => run(resumeGame)}></button>
 
-<aside class="panel" aria-label="Quick Menu">
+<aside class="panel" aria-label="Quick Menu" style:--glow={glow.join(", ")}>
   <header>
     <span class="when">
       <span class="clock">{clockLabel(now)}</span>
       <span class="date">{dateLabel(now)}</span>
     </span>
-    <span class="corner">
-      <BatteryIndicator />
-      <button
-        type="button"
-        class="gear"
-        class:focused={focused === "settings"}
-        aria-label="Lounge settings"
-        disabled={busy}
-        onpointerenter={() => focusOn("settings")}
-        onclick={() => activate("settings")}
-      >
-        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" /></svg>
-      </button>
-    </span>
+    <BatteryIndicator />
   </header>
 
   {#if sheet}
-    <section class="sheet" aria-label={sheet.kind === "outputs" ? "Sound output" : sheet.title}>
+    <section class="module sheet" aria-label={sheet.kind === "outputs" ? "Sound output" : sheet.title}>
       <p class="sheet-title">{sheet.kind === "outputs" ? "Sound output" : sheet.title}</p>
       {#if sheet.kind === "confirm"}
-        <p class="sheet-note">{sheet.note}</p>
+        <p class="note">{sheet.note}</p>
       {:else if outputs?.length === 1}
-        <p class="sheet-note">Turn on your TV or plug in headphones to see more outputs here.</p>
+        <p class="note">Turn on your TV or plug in headphones to see more outputs here.</p>
       {/if}
-      <div class="sheet-list" role="menu">
+      <div class="sheet-list" role="menu" bind:this={sheetList}>
         {#each sheetEntries as entry, index (entry.id)}
           <button
             type="button"
             role="menuitem"
-            class="sheet-entry"
+            class="btn entry"
             class:focused={index === sheetIndex}
-            class:danger={entry.danger}
             disabled={busy}
             onpointerenter={() => (sheetIndex = index)}
             onclick={entry.run}
           >
-            <span>{entry.label}</span>
+            <span class="ellipsis">{entry.label}</span>
             {#if entry.value}
               <span class="value">{entry.value}</span>
             {/if}
@@ -344,7 +346,7 @@
       </div>
     </section>
   {:else}
-    <section class="game" aria-label="Now playing">
+    <section class="module" aria-label="Now playing">
       <div class="game-head">
         <span class="art" style:background={placeholderArt(gameName)}>
           {#if artUrl}
@@ -352,17 +354,19 @@
           {/if}
         </span>
         <span class="details">
-          <span class="live"><span class="dot"></span>Now playing</span>
-          <span class="name">{session?.game?.name ?? "Game in progress"}</span>
-          {#if timeLine}
-            <span class="time">{timeLine}</span>
+          <span class="name ellipsis">{session?.game?.name ?? "Game in progress"}</span>
+          {#if playingFor}
+            <span class="time">{playingFor}</span>
+          {/if}
+          {#if total}
+            <span class="time">{total} in total</span>
           {/if}
         </span>
       </div>
       <div class="pair">
         <button
           type="button"
-          class="pill primary"
+          class="btn"
           class:focused={focused === "lounge"}
           disabled={busy}
           onpointerenter={() => focusOn("lounge")}
@@ -370,83 +374,60 @@
         >
         <button
           type="button"
-          class="pill danger"
+          class="btn"
           class:focused={focused === "quit"}
           disabled={busy}
           onpointerenter={() => focusOn("quit")}
-          onclick={() => activate("quit")}>Quit game</button
+          onclick={() => activate("quit")}>Quit Game</button
         >
       </div>
     </section>
 
-    <div class="tiles">
+    <section class="module" aria-label="Sound" data-module="sound">
+      <div class="volume-line">
+        <button
+          type="button"
+          class="btn mute"
+          aria-label={soundOn ? "Mute" : "Unmute"}
+          aria-pressed={!soundOn}
+          disabled={busy || !volume}
+          onpointerenter={() => focusOn("volume")}
+          onclick={toggleSound}
+        >
+          <Icon name={soundOn ? "speaker" : "muted"} size={32} />
+        </button>
+        <div class="volume" class:focused={focused === "volume"} class:muted={!soundOn} role="presentation" onpointerenter={() => focusOn("volume")}>
+          <input
+            type="range"
+            min="0"
+            max="100"
+            step="1"
+            aria-label="Volume"
+            value={volume?.level ?? 0}
+            disabled={!volume}
+            style:--level="{volume?.level ?? 0}%"
+            onchange={(event) => changeVolume(Number(event.currentTarget.value))}
+          />
+          <span class="level">{volume ? (soundOn ? `${volume.level}%` : "Muted") : "…"}</span>
+        </div>
+      </div>
       <button
         type="button"
-        class="tile"
-        class:on={soundOn}
-        class:focused={focused === "mute"}
-        aria-pressed={soundOn}
-        disabled={busy || !volume}
-        onpointerenter={() => focusOn("mute")}
-        onclick={() => activate("mute")}
-      >
-        {#if soundOn}
-          <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z" /><path d="M16.5 8.5a5 5 0 0 1 0 7" /></svg>
-        {:else}
-          <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z" /><path d="M16 9l5 6M21 9l-5 6" /></svg>
-        {/if}
-        <span class="tile-text">
-          <span class="tile-label">Sound</span>
-          <span class="tile-value">{volume ? (soundOn ? "On" : "Muted") : "…"}</span>
-        </span>
-      </button>
-      <button
-        type="button"
-        class="tile"
+        class="btn output"
         class:focused={focused === "output"}
+        aria-label="Sound output: {outputLabel}"
         disabled={busy}
         onpointerenter={() => focusOn("output")}
         onclick={() => activate("output")}
       >
-        {@render speakerIcon()}
-        <span class="tile-text">
-          <span class="tile-label">Output</span>
-          <span class="tile-value">{outputLabel}</span>
-        </span>
+        <Icon name={outputIcon} size={32} />
+        <span class="ellipsis">{outputLabel}</span>
+        <Icon name="chevron" size={28} />
       </button>
-    </div>
-
-    <div
-      class="volume"
-      class:focused={focused === "volume"}
-      class:muted={!soundOn}
-      role="group"
-      aria-label="Volume"
-      onpointerenter={() => focusOn("volume")}
-    >
-      <div class="volume-head">
-        <label for="volume-slider">Volume</label>
-        <span class="volume-value">{volume ? (soundOn ? `${volume.level} %` : "Muted") : "…"}</span>
-      </div>
-      <div class="volume-row">
-        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z" /></svg>
-        <input
-          id="volume-slider"
-          type="range"
-          min="0"
-          max="100"
-          step="1"
-          value={volume?.level ?? 0}
-          disabled={!volume}
-          style:--level="{volume?.level ?? 0}%"
-          onchange={(event) => changeVolume(Number(event.currentTarget.value))}
-        />
-        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z" /><path d="M16.5 8.5a5 5 0 0 1 0 7" /><path d="M19 6a8.5 8.5 0 0 1 0 12" /></svg>
-      </div>
-    </div>
+    </section>
 
     {#if achievements?.status === "ready" && session}
-      <div class="achievements">
+      <div class="module achievements">
         <SessionAchievements
           unlocked={achievements.unlocked}
           total={achievements.total}
@@ -456,22 +437,22 @@
       </div>
     {/if}
 
-    <div class="power">
-      {#each QUICK_ROWS[4] as item (item)}
-        <button
-          type="button"
-          class="power-button"
-          class:danger={item === "shut-down"}
-          class:focused={focused === item}
-          disabled={busy}
-          onpointerenter={() => focusOn(item)}
-          onclick={() => activate(item)}
-        >
-          {#if item === "shut-down"}
-            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3v8" /><path d="M6.3 6.8a8 8 0 1 0 11.4 0" /></svg>
-          {/if}
-          {item === "sleep" ? "Sleep" : item === "restart" ? "Restart" : "Shut down"}
-        </button>
+    <div class="module power">
+      {#each QUICK_ROWS[QUICK_ROWS.length - 1] as item (item)}
+        {@const power = POWER_BUTTONS[item]}
+        {#if power}
+          <button
+            type="button"
+            class="btn"
+            class:focused={focused === item}
+            disabled={busy}
+            onpointerenter={() => focusOn(item)}
+            onclick={() => activate(item)}
+          >
+            <Icon name={power.icon} size={36} />
+            {power.label}
+          </button>
+        {/if}
       {/each}
     </div>
   {/if}
@@ -481,7 +462,7 @@
   {/if}
 
   <footer>
-    <Hints mode={controllerFamily} {hints} />
+    <Hints mode={controllerFamily} {hints} onPress={(action) => action !== "navigate" && action !== "tabs" && action !== "fullscreen" && handleAction(action)} />
   </footer>
 </aside>
 
@@ -491,111 +472,109 @@
     background: transparent;
   }
 
+  /* The window covers one edge of the screen: 1080 pixels of a 1920×1080
+     design, with the 600-pixel panel on the right. */
+  :global(html) {
+    font-size: min(100vw / 10.8, 100vh / 10.8);
+  }
+
+  .demo-game,
+  .shade {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  .demo-game {
+    object-fit: cover;
+    pointer-events: none;
+  }
+
+  .shade {
+    padding: 0;
+    border: 0;
+    /* Dark enough under the clock and the hints for 4.5:1 over a white game. */
+    background: linear-gradient(270deg, rgba(11, 11, 13, 0.8) 0, rgba(11, 11, 13, 0.74) 6.8rem, rgba(11, 11, 13, 0) 10.8rem);
+  }
+
   .panel {
     position: fixed;
-    inset: 24px;
-    padding: 28px;
-    border-radius: 30px;
-    background: rgba(28, 28, 32, 0.94);
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+    top: 0;
+    bottom: 0;
+    right: 0.8rem;
+    width: 6rem;
+    padding: 0.65rem 0 0.6rem;
     display: flex;
     flex-direction: column;
-    gap: 20px;
-    overflow: hidden;
+    gap: 0.2rem;
     animation: slide-in 0.25s var(--ease);
   }
 
   header {
     display: flex;
-    align-items: flex-end;
+    align-items: center;
     justify-content: space-between;
-    gap: 16px;
+    margin-bottom: 0.09rem;
   }
 
   .when {
     display: flex;
-    flex-direction: column;
-    gap: 2px;
+    align-items: baseline;
+    gap: 0.2rem;
   }
 
   .clock {
-    font-size: 52px;
-    font-weight: 700;
-    line-height: 1;
-    letter-spacing: -0.03em;
+    font-size: 0.57rem;
+    line-height: 0.56rem;
+    font-weight: 600;
+    letter-spacing: -0.02em;
     font-variant-numeric: tabular-nums;
   }
 
   .date {
-    font-size: 15px;
-    color: var(--text-tertiary);
+    font-size: 0.25rem;
+    font-weight: 500;
+    color: var(--text-strong);
   }
 
-  .corner {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-  }
-
-  button {
-    border: 0;
-    font: inherit;
-    cursor: pointer;
-    transition:
-      background 0.15s ease,
-      color 0.15s ease,
-      box-shadow 0.15s ease,
-      transform 0.15s ease;
-  }
-
-  button:disabled {
-    cursor: progress;
-  }
-
-  button:focus-visible {
-    outline: none;
-  }
-
-  .focused {
+  /* The window is transparent over another app, so CSS can't blur what's behind:
+     the modules are nearly opaque to read over any game. */
+  .module {
+    border-radius: 0.36rem;
+    padding: 0.24rem;
+    background: rgba(30, 30, 34, 0.94);
     box-shadow:
-      0 0 0 3px rgba(28, 28, 32, 1),
-      0 0 0 5.5px var(--text);
-  }
-
-  .gear {
-    width: 44px;
-    height: 44px;
-    border-radius: 999px;
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    background: rgba(255, 255, 255, 0.1);
-    color: var(--text);
-    display: grid;
-    place-items: center;
-  }
-
-  .game {
+      inset 0 0 0 0.01rem rgba(255, 255, 255, 0.14),
+      0 0.24rem 0.6rem rgba(0, 0, 0, 0.35);
     display: flex;
     flex-direction: column;
-    gap: 14px;
-    padding: 16px;
-    border-radius: 20px;
-    background: rgba(255, 255, 255, 0.06);
+    gap: 0.24rem;
+  }
+
+  .module[data-module="sound"] {
+    gap: 0.16rem;
+  }
+
+  .ellipsis {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
   }
 
   .game-head {
     display: flex;
     align-items: center;
-    gap: 14px;
-    min-width: 0;
+    gap: 0.2rem;
   }
 
   .art {
     position: relative;
-    flex: 0 0 auto;
-    width: 56px;
-    height: 56px;
-    border-radius: 12px;
+    flex: none;
+    width: 1.78rem;
+    height: 1rem;
+    border-radius: 0.16rem;
     overflow: hidden;
   }
 
@@ -611,185 +590,140 @@
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 3px;
-  }
-
-  .live {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 12px;
-    font-weight: 600;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    color: var(--live-text);
-  }
-
-  .dot {
-    width: 7px;
-    height: 7px;
-    border-radius: 999px;
-    background: var(--live);
   }
 
   .name {
-    font-size: 17px;
+    font-size: 0.31rem;
+    line-height: 0.38rem;
     font-weight: 600;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
 
   .time {
-    font-size: 13px;
-    color: var(--text-tertiary);
+    font-size: 0.25rem;
+    line-height: 0.32rem;
+    font-weight: 500;
+    color: var(--text-strong);
+    font-variant-numeric: tabular-nums;
   }
 
   .pair {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
+    gap: 0.2rem;
   }
 
-  .pill {
-    height: 48px;
-    border-radius: 14px;
-    font-size: 14px;
-    font-weight: 600;
+  .pair :global(.btn) {
+    justify-content: center;
+    padding: 0;
   }
 
-  .pill.primary {
-    background: var(--text);
-    color: var(--bg);
-  }
-
-  .pill.danger,
-  .power-button.danger {
-    background: rgba(255, 69, 58, 0.16);
-    border: 1px solid rgba(255, 69, 58, 0.35);
-    color: #ff8a80;
-  }
-
-  .pill.danger.focused,
-  .power-button.danger.focused {
-    background: #ff453a;
-    border-color: #ff453a;
-    color: #fff;
-  }
-
-  .tiles {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px;
-  }
-
-  .tile {
-    height: 76px;
-    padding: 0 16px;
-    border-radius: 18px;
-    background: rgba(255, 255, 255, 0.08);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    color: var(--text);
+  .volume-line {
     display: flex;
-    align-items: center;
-    gap: 12px;
-    text-align: left;
-    min-width: 0;
+    gap: 0.16rem;
   }
 
-  .tile.on {
-    background: var(--text);
-    border-color: var(--text);
-    color: var(--bg);
-  }
-
-  .tile svg {
-    flex: 0 0 auto;
-  }
-
-  .tile-text {
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-
-  .tile-label {
-    font-size: 15px;
-    font-weight: 600;
-  }
-
-  .tile-value {
-    font-size: 13px;
-    color: var(--text-tertiary);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .tile.on .tile-value {
-    color: #48484a;
+  .mute {
+    flex: none;
+    width: 0.72rem;
+    height: 0.72rem;
+    padding: 0;
+    justify-content: center;
   }
 
   .volume {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    padding: 16px 18px;
-    border-radius: 18px;
-    background: rgba(255, 255, 255, 0.06);
-    color: var(--text-tertiary);
-    transition: box-shadow 0.15s ease;
-  }
-
-  .volume-head {
-    display: flex;
-    justify-content: space-between;
-    font-size: 14px;
-  }
-
-  .volume-head label {
-    font-weight: 600;
-    color: var(--text);
-  }
-
-  .volume-value {
-    font-variant-numeric: tabular-nums;
-  }
-
-  .volume-row {
+    flex: 1;
+    min-width: 0;
+    height: 0.72rem;
+    padding: 0 0.28rem;
+    border-radius: 0.36rem;
+    background: var(--fill);
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 0.24rem;
+    transition: box-shadow 0.2s ease;
+  }
+
+  .volume.focused {
+    background: #fff;
+    color: var(--bg);
+    box-shadow:
+      0 0 0.9rem 0.14rem rgba(var(--glow), 0.3),
+      0 0.16rem 0.4rem rgba(0, 0, 0, 0.35);
+  }
+
+  .level {
+    min-width: 0.66rem;
+    text-align: right;
+    font-size: 0.25rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
   }
 
   input[type="range"] {
     flex: 1;
-    height: 28px;
+    min-width: 0;
+    height: 0.4rem;
     margin: 0;
     appearance: none;
     background: transparent;
     cursor: pointer;
+    --fill-color: #fff;
+    --track-color: rgba(255, 255, 255, 0.26);
+  }
+
+  .focused input[type="range"] {
+    --fill-color: var(--bg);
+    --track-color: rgba(11, 11, 13, 0.2);
+  }
+
+  .muted input[type="range"] {
+    --fill-color: #8e8e93;
   }
 
   input[type="range"]::-webkit-slider-runnable-track {
-    height: 6px;
-    border-radius: 999px;
-    background: linear-gradient(to right, var(--text) var(--level), rgba(255, 255, 255, 0.16) var(--level));
-  }
-
-  .volume.muted input[type="range"]::-webkit-slider-runnable-track {
-    background: linear-gradient(to right, #636366 var(--level), rgba(255, 255, 255, 0.16) var(--level));
+    height: 0.12rem;
+    border-radius: 0.06rem;
+    background: linear-gradient(to right, var(--fill-color) var(--level), var(--track-color) var(--level));
   }
 
   input[type="range"]::-webkit-slider-thumb {
     appearance: none;
-    width: 20px;
-    height: 20px;
-    margin-top: -7px;
-    border-radius: 999px;
-    background: #fff;
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+    width: 0.12rem;
+    height: 0.12rem;
+    border-radius: 50%;
+    background: var(--fill-color);
+  }
+
+  /* Forced colours drop the track's gradient unless it keeps its own system colours. */
+  @media (forced-colors: active) {
+    .volume input[type="range"] {
+      forced-color-adjust: none;
+      --fill-color: CanvasText;
+      --track-color: GrayText;
+    }
+  }
+
+  .output {
+    height: 0.72rem;
+    padding: 0 0.24rem 0 0.28rem;
+    gap: 0.18rem;
+    font-size: 0.27rem;
+  }
+
+  /* The panel's buttons grow a little less than the app's, and the wide sound rows not at all. */
+  .panel :global(.btn.focused),
+  .panel :global(.btn:focus-visible) {
+    transform: scale(1.03);
+  }
+
+  .panel .output.focused,
+  .panel .output:focus-visible {
+    transform: none;
+  }
+
+  .output .ellipsis {
+    flex: 1;
+    text-align: left;
   }
 
   .achievements {
@@ -798,125 +732,89 @@
   }
 
   .power {
-    margin-top: auto;
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 10px;
+    flex-direction: row;
+    gap: 0.04rem;
+    padding: 0.08rem;
   }
 
-  .power-button {
-    height: 56px;
-    border-radius: 16px;
-    background: rgba(255, 255, 255, 0.08);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    color: var(--text);
-    font-size: 14px;
-    font-weight: 500;
-    display: flex;
-    align-items: center;
+  .power .btn {
+    flex: 1;
+    height: 0.98rem;
+    padding: 0;
+    flex-direction: column;
     justify-content: center;
-    gap: 8px;
+    gap: 0.1rem;
+    border-radius: 0.28rem;
+    font-size: 0.23rem;
+    font-weight: 500;
   }
 
-  .power-button.danger {
-    font-weight: 600;
+  .power .btn:not(.focused) {
+    background: transparent;
   }
 
   .sheet {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    padding: 20px;
-    border-radius: 20px;
-    background: rgba(255, 255, 255, 0.06);
-    animation: rise 0.2s var(--ease);
+    min-height: 0;
   }
 
   .sheet-title {
     margin: 0;
-    padding: 0 4px;
-    font-size: 22px;
+    font-size: 0.31rem;
     font-weight: 600;
   }
 
-  .sheet-note {
+  .note {
     margin: 0;
-    padding: 0 4px;
-    font-size: 15px;
-    color: var(--text-tertiary);
+    font-size: 0.25rem;
+    line-height: 0.34rem;
+    color: var(--text-strong);
   }
 
   .sheet-list {
-    margin-top: 16px;
+    min-height: 0;
+    overflow-y: auto;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 0.16rem;
+    /* Room inside the scrolling box for the focused button and its light. */
+    margin: -0.12rem -0.24rem -0.24rem;
+    padding: 0.24rem;
   }
 
-  .sheet-entry {
-    height: 52px;
-    padding: 0 18px;
-    border-radius: 14px;
-    background: rgba(255, 255, 255, 0.08);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    color: var(--text);
-    font-size: 15px;
-    font-weight: 600;
-    text-align: left;
-    display: flex;
-    align-items: center;
+  .sheet-list .btn.focused {
+    box-shadow:
+      0 0 0.2rem 0.02rem rgba(var(--glow), 0.34),
+      0 0.08rem 0.16rem rgba(0, 0, 0, 0.35);
+  }
+
+  .entry {
+    flex: none;
     justify-content: space-between;
-    gap: 16px;
-  }
-
-  .sheet-entry.danger {
-    background: rgba(255, 69, 58, 0.16);
-    border-color: rgba(255, 69, 58, 0.35);
-    color: #ff8a80;
-  }
-
-  .sheet-entry.danger.focused {
-    background: #ff453a;
-    border-color: #ff453a;
-    color: #fff;
   }
 
   .value {
-    min-width: 0;
-    font-size: 15px;
-    color: var(--text-tertiary);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    flex: none;
+    font-size: 0.23rem;
+    opacity: 0.75;
   }
 
   .error {
     margin: 0;
-    padding: 0 4px;
-    font-size: 14px;
-    color: #ff8a80;
+    padding: 0.16rem 0.24rem;
+    border-radius: 0.24rem;
+    background: rgba(30, 30, 34, 0.94);
+    font-size: 0.25rem;
+    color: var(--danger);
   }
 
   footer {
     margin-top: auto;
   }
 
-  .power + .error,
-  .power ~ footer {
-    margin-top: 0;
-  }
-
-  @keyframes rise {
-    from {
-      opacity: 0;
-      transform: translateY(8px);
-    }
-  }
-
   @keyframes slide-in {
     from {
       opacity: 0;
-      transform: translateX(24px);
+      transform: translateX(0.4rem);
     }
   }
 </style>

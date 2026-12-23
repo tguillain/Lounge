@@ -1,5 +1,5 @@
 <script lang="ts">
-  import Hints from "./Hints.svelte";
+  import Hints, { type HintAction } from "./Hints.svelte";
   import { storeLabel } from "$lib/format";
   import type { InputMode } from "$lib/input/gamepad-mapping";
   import type { Game } from "$lib/types";
@@ -10,9 +10,10 @@
     logoUrl: string | null;
     background: string;
     mode: InputMode;
+    onHint: (action: HintAction) => void;
   };
 
-  let { game, heroUrl, logoUrl, background, mode }: Props = $props();
+  let { game, heroUrl, logoUrl, background, mode, onHint }: Props = $props();
 </script>
 
 <div class="overlay" role="status" aria-live="polite">
@@ -33,7 +34,7 @@
     <p>Launching via {storeLabel(game.store)}…</p>
   </div>
 
-  <div class="footer"><Hints hints={[{ action: "back", label: "Close" }]} {mode} /></div>
+  <div class="footer"><Hints hints={[{ action: "back", label: "Close" }]} {mode} onPress={onHint} /></div>
 </div>
 
 <style>
@@ -71,31 +72,31 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 28px;
+    gap: 0.46rem;
     text-align: center;
   }
 
   .logo {
-    max-width: 560px;
-    max-height: 200px;
+    max-width: 9.24rem;
+    max-height: 3.3rem;
     object-fit: contain;
-    filter: drop-shadow(0 6px 30px rgba(0, 0, 0, 0.45));
+    filter: drop-shadow(0 0.1rem 0.49rem rgba(0, 0, 0, 0.45));
   }
 
   .logo.light {
-    filter: brightness(0) invert(1) drop-shadow(0 6px 30px rgba(0, 0, 0, 0.45));
+    filter: brightness(0) invert(1) drop-shadow(0 0.1rem 0.49rem rgba(0, 0, 0, 0.45));
   }
 
   h1 {
     margin: 0;
-    font-size: 64px;
+    font-size: 1.06rem;
     font-weight: 700;
     letter-spacing: -0.03em;
   }
 
   .progress {
-    width: 220px;
-    height: 3px;
+    width: 3.63rem;
+    height: 0.05rem;
     border-radius: 999px;
     background: rgba(255, 255, 255, 0.18);
     overflow: hidden;
@@ -112,14 +113,14 @@
 
   p {
     margin: 0;
-    font-size: 17px;
+    font-size: 0.28rem;
     font-weight: 500;
   }
 
   .footer {
     position: absolute;
-    right: 64px;
-    bottom: 32px;
+    right: var(--gutter);
+    bottom: 0.6rem;
   }
 
   @keyframes appear {

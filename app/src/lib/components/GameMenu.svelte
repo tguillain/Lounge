@@ -3,7 +3,7 @@
 </script>
 
 <script lang="ts">
-  import Hints from "./Hints.svelte";
+  import Hints, { type HintAction } from "./Hints.svelte";
   import type { InputMode } from "$lib/input/gamepad-mapping";
 
   type Props = {
@@ -14,34 +14,45 @@
     note?: string | null;
     onFocus: (index: number) => void;
     onClose: () => void;
+    onHint: (action: HintAction) => void;
   };
 
-  let { title, items, focusedIndex, mode, note = null, onFocus, onClose }: Props = $props();
+  let { title, items, focusedIndex, mode, note = null, onFocus, onClose, onHint }: Props = $props();
+
+  const buttons: HTMLButtonElement[] = [];
+
+  $effect(() => {
+    buttons[focusedIndex]?.scrollIntoView({ block: "nearest" });
+  });
 </script>
 
 <div class="backdrop" role="presentation" onclick={onClose}></div>
-<div class="sheet" role="menu" aria-label={title}>
+<div class="sheet surface" role="menu" aria-label={title}>
   <p class="title">{title}</p>
-  {#each items as item, index (item.id)}
-    <button
-      type="button"
-      role="menuitem"
-      class:focused={index === focusedIndex}
-      onpointerenter={() => onFocus(index)}
-      onclick={item.run}
-    >
-      <span>{item.label}</span>
-      {#if item.value}
-        <span class="value">{item.value}</span>
-      {/if}
-    </button>
-  {/each}
+  <div class="list">
+    {#each items as item, index (item.id)}
+      <button
+        type="button"
+        role="menuitem"
+        bind:this={buttons[index]}
+        class:focused={index === focusedIndex}
+        onpointerenter={() => onFocus(index)}
+        onclick={item.run}
+      >
+        <span>{item.label}</span>
+        {#if item.value}
+          <span class="value">{item.value}</span>
+        {/if}
+      </button>
+    {/each}
+  </div>
   {#if note}
     <p class="note">{note}</p>
   {/if}
   <div class="hints">
     <Hints
       {mode}
+      onPress={onHint}
       hints={[
         { action: "confirm", label: "Select" },
         { action: "back", label: "Close" },
@@ -64,22 +75,19 @@
     z-index: 21;
     left: 50%;
     top: 50%;
-    width: 420px;
-    padding: 20px;
-    border-radius: 24px;
-    background: #1c1c20;
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55);
+    width: 6.93rem;
+    max-height: calc(100vh - 0.8rem);
+    padding: 0.33rem;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 0.1rem;
     transform: translate(-50%, -50%);
     animation: rise 0.22s var(--ease);
   }
 
   .title {
-    margin: 0 4px 10px;
-    font-size: 15px;
+    margin: 0 0.07rem 0.17rem;
+    font-size: 0.25rem;
     font-weight: 600;
     color: var(--text-tertiary);
     white-space: nowrap;
@@ -87,19 +95,29 @@
     text-overflow: ellipsis;
   }
 
+  .list {
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    scrollbar-width: none;
+  }
+
   button {
-    height: 52px;
-    padding: 0 16px;
+    flex: none;
+    height: 0.86rem;
+    padding: 0 0.26rem;
     border: 0;
-    border-radius: 14px;
+    border-radius: 0.23rem;
     background: transparent;
-    font-size: 16px;
+    font-size: 0.26rem;
     font-weight: 500;
     text-align: left;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 16px;
+    gap: 0.26rem;
     cursor: pointer;
     transition:
       background 0.15s ease,
@@ -113,7 +131,7 @@
   }
 
   .value {
-    font-size: 15px;
+    font-size: 0.25rem;
     color: var(--text-tertiary);
   }
 
@@ -122,14 +140,14 @@
   }
 
   .note {
-    margin: 8px 4px 0;
-    font-size: 13px;
+    margin: 0.13rem 0.07rem 0;
+    font-size: 0.23rem;
     line-height: 1.4;
     color: var(--text-tertiary);
   }
 
   .hints {
-    margin-top: 12px;
+    margin-top: 0.2rem;
   }
 
   @keyframes appear {

@@ -1,20 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { PEEK, SHELF_GAP, firstVisibleCard, shelfLayout } from "./shelf";
+import { SHELF_GAP, TILE_WIDTH, firstVisibleCard, shelfLayout } from "./shelf";
 
 describe("shelfLayout", () => {
-  it("shows more cards on wider screens", () => {
-    expect(shelfLayout(1900).fullCards).toBe(4);
-    expect(shelfLayout(1340).fullCards).toBe(3);
-    expect(shelfLayout(900).fullCards).toBe(2);
+  it("shows four whole cards at 1920 wide, at any scale", () => {
+    expect(shelfLayout(1920, 1).fullCards).toBe(4);
+    expect(shelfLayout(1280, 2 / 3).fullCards).toBe(4);
+    expect(shelfLayout(3840, 2).fullCards).toBe(4);
   });
 
-  it("centers the full cards, with the neighbours peeking out equally on both sides", () => {
-    for (const width of [900, 1340, 1900, 2400]) {
-      const { fullCards, tileWidth, step, start } = shelfLayout(width);
-      const blockEnd = start + fullCards * step - SHELF_GAP;
-      expect(width - blockEnd).toBeCloseTo(start, 6);
-      expect((start - SHELF_GAP) / tileWidth).toBeCloseTo(PEEK, 6);
-    }
+  it("shows more on an ultrawide screen, and always at least one", () => {
+    expect(shelfLayout(2560, 1).fullCards).toBe(5);
+    expect(shelfLayout(300, 1).fullCards).toBe(1);
+  });
+
+  it("moves one card and its gap at a time", () => {
+    expect(shelfLayout(1920, 1).step).toBe(TILE_WIDTH + SHELF_GAP);
   });
 });
 

@@ -3,22 +3,28 @@ import type { Game } from "./types";
 
 export type LibraryFilter = "all" | "steam" | "epic" | "switch" | "to-convert" | "not-installed" | "hidden";
 export type LibrarySort = "name" | "recent" | "playtime" | "size";
-export type FilterOption = { id: LibraryFilter; label: string };
+export type FilterOption = { id: LibraryFilter; label: string; count: number };
 export type GridStep = "left" | "right" | "up" | "down";
-export type GridMove = { index: number; leftTop: boolean };
+export type GridMove = { index: number; leftEdge: boolean };
+/** A row of the column left of the grid. */
+export type SidebarItem = { kind: "search" } | { kind: "filter"; filter: FilterOption } | { kind: "sort"; sort: LibrarySort };
 
 const SORT_ORDER: LibrarySort[] = ["playtime", "recent", "name", "size"];
 
 export const DEFAULT_SORT: LibrarySort = "playtime";
 
 export const SORT_LABELS: Record<LibrarySort, string> = {
-  playtime: "Play time",
-  recent: "Recently played",
+  playtime: "Play Time",
+  recent: "Recently Played",
   name: "Name",
   size: "Size",
 };
 
-export const nextSort = (sort: LibrarySort): LibrarySort => SORT_ORDER[(SORT_ORDER.indexOf(sort) + 1) % SORT_ORDER.length];
+export const sidebarItems = (filters: FilterOption[]): SidebarItem[] => [
+  { kind: "search" },
+  ...filters.map((filter) => ({ kind: "filter" as const, filter })),
+  ...SORT_ORDER.map((sort) => ({ kind: "sort" as const, sort })),
+];
 
 /** "All" and the store filters list installed games; the games you own but
  *  haven't installed have their own filter, so they never bury the others. */
@@ -59,7 +65,7 @@ export const sortDetail = (game: Game, sort: LibrarySort, nowSeconds: number): s
       : sort === "recent"
         ? (lastPlayedLabel(game.lastPlayed, nowSeconds) ?? "Never played")
         : totalPlayTimeLabel(game.playTime);
-  return [storeLabel(game.store), value].filter(Boolean).join(" · ");
+  return value ?? storeLabel(game.store);
 };
 
 export const availableFilters = (games: Game[]): FilterOption[] => {
@@ -68,47 +74,41 @@ export const availableFilters = (games: Game[]): FilterOption[] => {
   const toConvert = visible.filter((game) => !game.installed && game.store === "switch").length;
   const notInstalled = visible.length - installed.length - toConvert;
   const hiddenCount = games.length - visible.length;
-  const options: FilterOption[] = [{ id: "all", label: "All" }];
-  if (installed.some((game) => game.store === "steam")) {
-    options.push({ id: "steam", label: "Steam" });
-  }
-  if (installed.some((game) => game.store === "epic")) {
-    options.push({ id: "epic", label: "Epic Games" });
-  }
-  if (installed.some((game) => game.store === "switch")) {
-    options.push({ id: "switch", label: "Switch" });
-  }
-  if (toConvert > 0) {
-    options.push({ id: "to-convert", label: `To convert (${toConvert})` });
-  }
-  if (notInstalled > 0) {
-    options.push({ id: "not-installed", label: `Not installed (${notInstalled})` });
-  }
-  if (hiddenCount > 0) {
-    options.push({ id: "hidden", label: `Hidden (${hiddenCount})` });
-  }
+  const options: FilterOption[] = [{ id: "all", label: "All Games", count: installed.length }];
+  const offer = (id: LibraryFilter, label: string, count: number) => {
+    if (count > 0) {
+      options.push({ id, label, count });
+    }
+  };
+  const of = (store: Game["store"]) => installed.filter((game) => game.store === store).length;
+  offer("steam", "Steam", of("steam"));
+  offer("epic", "Epic Games", of("epic"));
+  offer("switch", "Switch", of("switch"));
+  offer("to-convert", "To Convert", toConvert);
+  offer("not-installed", "Not Installed", notInstalled);
+  offer("hidden", "Hidden", hiddenCount);
   return options;
 };
 
 export const moveInGrid = (index: number, step: GridStep, columns: number, length: number): GridMove => {
-  const stay = { index, leftTop: false };
+  const stay = { index, leftEdge: false };
   if (length === 0) {
-    return stay;
+    return { index, leftEdge: step === "left" };
   }
   const column = index % columns;
   if (step === "left") {
-    return column === 0 ? stay : { index: index - 1, leftTop: false };
+    return column === 0 ? { index, leftEdge: true } : { index: index - 1, leftEdge: false };
   }
   if (step === "right") {
-    return column === columns - 1 || index === length - 1 ? stay : { index: index + 1, leftTop: false };
+    return column === columns - 1 || index === length - 1 ? stay : { index: index + 1, leftEdge: false };
   }
   if (step === "up") {
-    return index < columns ? { index, leftTop: true } : { index: index - columns, leftTop: false };
+    return index < columns ? stay : { index: index - columns, leftEdge: false };
   }
   const below = index + columns;
   if (below < length) {
-    return { index: below, leftTop: false };
+    return { index: below, leftEdge: false };
   }
   const lastRowStart = length - (length % columns || columns);
-  return index < lastRowStart ? { index: length - 1, leftTop: false } : stay;
+  return index < lastRowStart ? { index: length - 1, leftEdge: false } : stay;
 };

@@ -7,6 +7,8 @@
   type Props = {
     game: Game;
     selected: boolean;
+    /** The controller is on this card: ringed, lifted and casting its light. */
+    focused: boolean;
     running: boolean;
     isBroken: (url: string) => boolean;
     onBroken: (url: string) => void;
@@ -15,10 +17,10 @@
     onOptions: () => void;
   };
 
-  let { game, selected, running, isBroken, onBroken, onSelect, onLaunch, onOptions }: Props = $props();
+  let { game, selected, focused, running, isBroken, onBroken, onSelect, onLaunch, onOptions }: Props = $props();
 
   const header = $derived(imageUrl(game.images.header));
-  const showHeader = $derived(header !== null && !isBroken(header));
+  const url = $derived(header !== null && !isBroken(header) ? header : null);
 
   const handleClick = () => (selected ? onLaunch() : onSelect());
 
@@ -31,114 +33,116 @@
 <button
   type="button"
   class="tile"
-  class:selected
+  class:focused
   class:hidden-game={game.hidden}
   aria-label={game.hidden ? `${game.name} (hidden)` : game.name}
   aria-pressed={selected}
-  style:background={showHeader ? undefined : placeholderArt(game.name)}
   onclick={handleClick}
   oncontextmenu={handleContextMenu}
 >
-  {#if showHeader && header}
-    <img src={header} alt="" draggable="false" decoding="async" onerror={() => onBroken(header)} />
-  {:else}
-    <span class="name">{game.name}</span>
+  {#if focused}
+    <span class="lit" aria-hidden="true" style:background={url ? `center / cover url("${url}")` : placeholderArt(game.name)}></span>
   {/if}
-  {#if running}
-    <span class="badge live"><span class="live-dot"></span>Now playing</span>
-  {:else if game.download}
-    <DownloadProgress download={game.download} />
-  {:else if game.hidden}
-    <span class="badge">Hidden</span>
-  {/if}
+  <span class="art" style:background={url ? undefined : placeholderArt(game.name)}>
+    <span class="pic">
+      {#if url}
+        <img src={url} alt="" draggable="false" decoding="async" onerror={() => onBroken(url)} />
+      {:else}
+        <span class="name">{game.name}</span>
+      {/if}
+    </span>
+    {#if running}
+      <DownloadProgress label="Now playing" />
+    {:else if game.download}
+      <DownloadProgress download={game.download} />
+    {/if}
+  </span>
 </button>
 
 <style>
   .tile {
     position: relative;
     flex: 0 0 auto;
-    width: var(--tile-width, 288px);
-    aspect-ratio: 460 / 215;
+    width: 4.1rem;
+    height: 2.31rem;
     padding: 0;
     border: 0;
-    border-radius: var(--radius-tile);
-    overflow: hidden;
+    background: none;
     cursor: pointer;
-    display: flex;
-    align-items: flex-end;
-    background: #1c1c1e;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
-    transition:
-      transform 0.25s var(--ease),
-      box-shadow 0.25s var(--ease),
-      opacity 0.25s var(--ease);
-  }
-
-  .tile.selected {
-    z-index: 1;
-    transform: scale(1.08);
-    box-shadow:
-      0 0 0 3px var(--bg),
-      0 0 0 6px var(--text),
-      0 24px 48px rgba(0, 0, 0, 0.6);
-  }
-
-  .tile.hidden-game {
-    opacity: 0.45;
-  }
-
-  .tile.hidden-game.selected {
-    opacity: 0.8;
   }
 
   .tile:focus-visible {
     outline: none;
   }
 
-  img {
+  .lit,
+  .art,
+  .pic {
     position: absolute;
     inset: 0;
+  }
+
+  .lit {
+    filter: blur(0.44rem) saturate(1.6) brightness(1.5);
+    transform: scale(1.22);
+    animation: light 0.28s ease;
+  }
+
+  /* The light stays behind every cover, the neighbours' included. */
+  .lit {
+    z-index: 0;
+  }
+
+  .art {
+    z-index: 1;
+    border-radius: var(--radius-tile);
+    overflow: hidden;
+    transition:
+      transform 0.28s var(--ease),
+      box-shadow 0.28s ease;
+  }
+
+  .pic {
+    filter: brightness(0.62);
+    transition: filter 0.28s ease;
+  }
+
+  img {
     width: 100%;
     height: 100%;
     object-fit: cover;
   }
 
+  .focused .art {
+    z-index: 2;
+    transform: scale(1.1);
+    box-shadow:
+      var(--ring),
+      var(--lift);
+  }
+
+  .focused .pic {
+    filter: none;
+  }
+
+  .hidden-game .art {
+    opacity: 0.55;
+  }
+
   .name {
-    position: relative;
-    padding: 14px 16px;
-    font-size: 15px;
-    font-weight: 800;
-    line-height: 1.1;
-    letter-spacing: 0.06em;
-    text-align: left;
-    text-transform: uppercase;
-    color: #fff;
-    text-shadow: 0 2px 12px rgba(0, 0, 0, 0.5);
-  }
-
-  .badge {
     position: absolute;
-    top: 10px;
-    left: 10px;
-    padding: 4px 10px;
-    border-radius: 999px;
-    background: rgba(10, 10, 12, 0.8);
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--text);
+    left: 0.24rem;
+    right: 0.24rem;
+    bottom: 0.2rem;
+    font-size: 0.29rem;
+    font-weight: 700;
+    text-align: left;
+    text-shadow: 0 0.02rem 0.12rem rgba(0, 0, 0, 0.5);
   }
 
-  .badge.live {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    color: var(--live-text);
-  }
-
-  .live-dot {
-    width: 6px;
-    height: 6px;
-    border-radius: 999px;
-    background: var(--live);
+  @keyframes light {
+    from {
+      opacity: 0;
+    }
   }
 </style>

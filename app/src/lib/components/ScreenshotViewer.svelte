@@ -27,10 +27,10 @@
     </div>
   {/key}
   <button type="button" class="arrow left" aria-label="Previous screenshot" disabled={index === 0} onclick={() => onStep(-1)}>
-    <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7" /></svg>
+    <svg aria-hidden="true" width="0.363rem" height="0.363rem" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7" /></svg>
   </button>
   <button type="button" class="arrow right" aria-label="Next screenshot" disabled={index === pictures.length - 1} onclick={() => onStep(1)}>
-    <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7" /></svg>
+    <svg aria-hidden="true" width="0.363rem" height="0.363rem" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7" /></svg>
   </button>
   <p class="counter">{title} · {index + 1} / {pictures.length}</p>
 </div>
@@ -56,13 +56,13 @@
   .frame {
     position: relative;
     width: min(86vw, calc(74vh * 16 / 9));
-    margin-bottom: 24px;
+    margin-bottom: 0.4rem;
     aspect-ratio: 16 / 9;
-    border-radius: 18px;
+    border-radius: 0.3rem;
     overflow: hidden;
     background-size: cover;
     background-position: center;
-    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);
+    box-shadow: 0 0.49rem 1.32rem rgba(0, 0, 0, 0.6);
     animation: appear 0.25s var(--ease);
   }
 
@@ -76,11 +76,11 @@
   .arrow {
     position: absolute;
     top: 50%;
-    width: 52px;
-    height: 52px;
-    margin-top: -26px;
+    width: 0.86rem;
+    height: 0.86rem;
+    margin-top: -0.43rem;
     border-radius: 999px;
-    border: 1px solid rgba(255, 255, 255, 0.16);
+    border: 0.01rem solid rgba(255, 255, 255, 0.16);
     background: rgba(255, 255, 255, 0.12);
     color: var(--text);
     display: grid;
@@ -94,21 +94,21 @@
   }
 
   .arrow.left {
-    left: 32px;
+    left: 0.53rem;
   }
 
   .arrow.right {
-    right: 32px;
+    right: 0.53rem;
   }
 
   .counter {
     position: absolute;
     left: 0;
     right: 0;
-    bottom: 40px;
+    bottom: 0.66rem;
     margin: 0;
     text-align: center;
-    font-size: 15px;
+    font-size: 0.25rem;
     color: var(--text-tertiary);
     font-variant-numeric: tabular-nums;
   }

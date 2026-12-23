@@ -49,8 +49,10 @@ fn remember_family(app: &AppHandle, family: Family) {
         let _ = app.emit_to(LABEL, FAMILY_EVENT, family);
     }
 }
-const PANEL_WIDTH: f64 = 440.0;
-const MARGIN: f64 = 24.0;
+/// In pixels of a 1920×1080 design: the window holds the 600-pixel panel, 80
+/// pixels from the right edge, and the whole width of the shading that keeps it
+/// readable over a bright game.
+const WINDOW_WIDTH: f64 = 1080.0;
 
 #[derive(Default)]
 pub struct SettingsRequest(AtomicBool);
@@ -73,8 +75,14 @@ struct Placement {
     height: f64,
 }
 
-fn placement(area_x: f64, area_y: f64, area_width: f64, area_height: f64) -> Placement {
-    let width = PANEL_WIDTH + MARGIN * 2.0;
+/// The panel keeps the proportions of the design on any screen: `screen` is
+/// the whole monitor in logical pixels.
+fn placement(area_x: f64, area_y: f64, area_width: f64, area_height: f64, screen: (f64, f64)) -> Placement {
+    // A screen standing upright is measured by its width, or the text would be
+    // little more than half its size.
+    let design_width = if screen.1 > screen.0 { WINDOW_WIDTH } else { 1920.0 };
+    let unit = (screen.0 / design_width).min(screen.1 / 1080.0);
+    let width = (WINDOW_WIDTH * unit).round().min(area_width);
     Placement { x: area_x + area_width - width, y: area_y, width, height: area_height }
 }
 
@@ -152,13 +160,14 @@ pub fn give_back_to_game(_app: &AppHandle) {}
 fn open(app: &AppHandle) {
     let monitor = app.primary_monitor().ok().flatten();
     let spot = monitor.map_or_else(
-        || placement(0.0, 0.0, 1600.0, 900.0),
+        || placement(0.0, 0.0, 1600.0, 900.0, (1600.0, 900.0)),
         |monitor| {
             let scale = monitor.scale_factor();
             let area = monitor.work_area();
             let size = area.size.to_logical::<f64>(scale);
             let position = area.position.to_logical::<f64>(scale);
-            placement(position.x, position.y, size.width, size.height)
+            let screen = monitor.size().to_logical::<f64>(scale);
+            placement(position.x, position.y, size.width, size.height, (screen.width, screen.height))
         },
     );
     crate::window::become_overlay(app);
@@ -230,13 +239,23 @@ mod tests {
 
     #[test]
     fn sits_against_the_right_of_the_usable_area_with_room_for_the_margins() {
-        let spot = placement(0.0, 0.0, 1920.0, 1032.0);
-        assert_eq!(spot, Placement { x: 1432.0, y: 0.0, width: 488.0, height: 1032.0 });
+        let spot = placement(0.0, 0.0, 1920.0, 1032.0, (1920.0, 1080.0));
+        assert_eq!(spot, Placement { x: 840.0, y: 0.0, width: 1080.0, height: 1032.0 });
     }
 
     #[test]
     fn follows_a_screen_placed_left_of_the_main_one() {
-        assert_eq!(placement(-2560.0, 40.0, 2560.0, 1400.0).x, -488.0);
+        assert_eq!(placement(-2560.0, 40.0, 2560.0, 1400.0, (2560.0, 1440.0)).x, -1440.0);
+    }
+
+    #[test]
+    fn shrinks_with_a_smaller_screen() {
+        assert_eq!(placement(0.0, 0.0, 1280.0, 672.0, (1280.0, 720.0)).width, 720.0);
+    }
+
+    #[test]
+    fn keeps_its_size_on_an_upright_screen() {
+        assert_eq!(placement(0.0, 0.0, 1080.0, 1872.0, (1080.0, 1920.0)).width, 1080.0);
     }
 
     #[test]
