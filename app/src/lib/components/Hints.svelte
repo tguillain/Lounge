@@ -23,6 +23,7 @@
     | { kind: "shape"; path: string }
     | { kind: "text"; text: string }
     | { kind: "power" }
+    | { kind: "logo"; path: string }
     | { kind: "dpad"; arm: "up" | "down" | "all" };
 
   const CROSS = "M6.5 6.5l11 11M17.5 6.5l-11 11";
@@ -49,7 +50,7 @@
       search: shape(SQUARE),
       menu: shape(BARS),
       tabs: text("L1 R1"),
-      power: text("PS"),
+      power: { kind: "logo", path: "M8.985 2.596v17.548l3.915 1.261V6.688c0-.69.304-1.151.794-.991.636.181.76.814.76 1.505v5.876c2.441 1.193 4.362-.002 4.362-3.153 0-3.237-1.126-4.675-4.438-5.827-1.307-.448-3.728-1.186-5.391-1.502h-.002zm4.656 16.242l6.296-2.275c.715-.258.826-.625.246-.818-.586-.192-1.637-.139-2.357.123l-4.205 1.499v-2.385l.24-.085s1.201-.42 2.913-.615c1.696-.18 3.785.029 5.437.661 1.848.601 2.041 1.472 1.576 2.072s-1.622 1.036-1.622 1.036l-8.544 3.107v-2.297l.02-.023zM1.808 18.6c-1.9-.545-2.214-1.668-1.352-2.321.801-.585 2.159-1.051 2.159-1.051l5.616-2.013v2.313L4.205 17c-.705.271-.825.632-.239.826.586.195 1.637.15 2.343-.12L8.247 17v2.074c-.12.03-.256.044-.39.073-1.939.331-3.996.196-6.038-.479l-.011-.068z" },
     },
     xbox: {
       navigate: dpad("all"),
@@ -104,14 +105,17 @@
           type={pressable ? "button" : undefined}
           role={pressable ? "button" : undefined}
           class="hint"
+          class:main={hint.action === "confirm"}
           tabindex={pressable ? -1 : undefined}
           onmousedown={(event: MouseEvent) => event.preventDefault()}
           onclick={pressable ? () => onPress?.(hint.action) : undefined}
         >
           {#if hint.glyph.kind === "shape"}
             <span class="glyph"><svg aria-hidden="true" viewBox="0 0 24 24"><path d={hint.glyph.path} /></svg></span>
+          {:else if hint.glyph.kind === "logo"}
+            <span class="glyph"><svg class="logo" aria-label="PS" viewBox="0 0 24 24"><path d={hint.glyph.path} /></svg></span>
           {:else if hint.glyph.kind === "power"}
-            <span class="glyph"><Icon name="power" size={24} /></span>
+            <span class="glyph"><Icon name="power" size={14} /></span>
           {:else if hint.glyph.kind === "dpad"}
             <svg class="dpad" aria-hidden="true" viewBox="0 0 24 24">
               <path d={DPAD} fill-opacity={hint.glyph.arm === "all" ? 0.7 : 0.28} />
@@ -135,16 +139,16 @@
 
 <style>
   .hints {
-    height: 0.4rem;
+    height: 0.24rem;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 0.4rem;
+    gap: 0.24rem;
   }
 
   .group {
     display: flex;
-    gap: 0.4rem;
+    gap: 0.24rem;
   }
 
   .hint {
@@ -153,8 +157,8 @@
     background: none;
     display: flex;
     align-items: center;
-    gap: 0.14rem;
-    font-size: 0.25rem;
+    gap: 0.084rem;
+    font-size: 0.15rem;
     font-weight: 500;
     color: var(--text-secondary);
     white-space: nowrap;
@@ -168,33 +172,33 @@
     margin-left: auto;
   }
 
-  .group:first-child .hint:first-child {
+  .hint.main {
     font-weight: 600;
     color: var(--text);
   }
 
   .glyph {
     flex: none;
-    min-width: 0.4rem;
-    height: 0.4rem;
-    border-radius: 0.2rem;
+    min-width: 0.24rem;
+    height: 0.24rem;
+    border-radius: 0.12rem;
     background: rgba(255, 255, 255, 0.2);
     color: var(--text);
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 0.23rem;
+    font-size: 0.138rem;
     font-weight: 600;
   }
 
   .glyph.wide {
-    min-width: 0.56rem;
-    padding: 0 0.12rem;
+    min-width: 0.336rem;
+    padding: 0 0.072rem;
   }
 
   .glyph svg {
-    width: 0.24rem;
-    height: 0.24rem;
+    width: 0.144rem;
+    height: 0.144rem;
     fill: none;
     stroke: currentColor;
     stroke-width: 2.6;
@@ -202,16 +206,23 @@
     stroke-linejoin: round;
   }
 
+  .glyph svg.logo {
+    width: 0.165rem;
+    height: 0.165rem;
+    fill: currentColor;
+    stroke: none;
+  }
+
   .dpad {
     flex: none;
-    width: 0.4rem;
-    height: 0.4rem;
+    width: 0.24rem;
+    height: 0.24rem;
     fill: #fff;
   }
 
   .dot {
-    width: 0.1rem;
-    height: 0.1rem;
+    width: 0.06rem;
+    height: 0.06rem;
     border-radius: 50%;
     background: #fff;
   }

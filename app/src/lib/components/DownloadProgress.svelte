@@ -21,25 +21,25 @@
     left: 0;
     right: 0;
     bottom: 0;
-    padding: 0.6rem 0.2rem 0.18rem;
+    padding: 0.408rem 0.136rem 0.122rem;
     background: linear-gradient(0deg, rgba(0, 0, 0, 0.9), rgba(0, 0, 0, 0.6) 50%, rgba(0, 0, 0, 0));
     display: flex;
     flex-direction: column;
-    gap: 0.1rem;
+    gap: 0.068rem;
     text-align: left;
   }
 
   .text {
-    font-size: 0.23rem;
+    font-size: 0.156rem;
     font-weight: 600;
-    line-height: 0.28rem;
+    line-height: 0.19rem;
     font-variant-numeric: tabular-nums;
   }
 
   .track {
     display: block;
-    height: 0.08rem;
-    border-radius: 0.04rem;
+    height: 0.054rem;
+    border-radius: 0.027rem;
     background: rgba(255, 255, 255, 0.35);
     overflow: hidden;
   }
@@ -47,7 +47,7 @@
   .bar {
     display: block;
     height: 100%;
-    border-radius: 0.04rem;
+    border-radius: 0.027rem;
     background: #fff;
     transition: width 0.6s var(--ease);
   }

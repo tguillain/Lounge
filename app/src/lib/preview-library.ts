@@ -144,7 +144,7 @@ export const previewControllers = (count: number): Controller[] =>
     kind: index % 2 === 0 ? ("dualsense" as const) : ("xbox" as const),
     player: index + 1,
     wireless: index > 0,
-    battery: { percent: 90 - index * 20, charging: false },
+    battery: { percent: [65, 90, 15, 45][index % 4], charging: index === 1 },
   }));
 
 /** What a Switch game adds to the Players sheet, for the browser preview. */

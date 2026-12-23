@@ -49,7 +49,7 @@ fn remember_family(app: &AppHandle, family: Family) {
         let _ = app.emit_to(LABEL, FAMILY_EVENT, family);
     }
 }
-/// In pixels of a 1920×1080 design: the window holds the 600-pixel panel, 80
+/// In pixels of a 1920×1080 design: the window holds the 440-pixel panel, 24
 /// pixels from the right edge, and the whole width of the shading that keeps it
 /// readable over a bright game.
 const WINDOW_WIDTH: f64 = 1080.0;

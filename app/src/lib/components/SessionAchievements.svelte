@@ -14,87 +14,70 @@
   let { unlocked, total, achievements, startedAt }: Props = $props();
 
   const brokenIcons = new SvelteSet<string>();
-  const highlights = $derived(sessionHighlights(achievements, startedAt));
+  const highlights = $derived(sessionHighlights(achievements, startedAt, achievements.length));
   const showingSession = $derived(highlights.unlockedThisSession.length > 0);
   const rows = $derived(showingSession ? highlights.unlockedThisSession : highlights.upNext);
   const first = $derived(rows[0] ?? null);
 </script>
 
-<section aria-label="Achievements">
-  <div class="head">
-    <span class="title">
-      {#if showingSession}
-        Unlocked this session
-      {:else if highlights.upNext.length > 0}
-        Closest to unlock
-      {:else if unlocked === total}
-        All unlocked
-      {:else}
-        Achievements
-      {/if}
-    </span>
-    <span class="count">{unlocked} of {total}</span>
+<section class="block" aria-label="Achievements">
+  <div class="title">
+    <span>Achievements</span>
+    <small>{unlocked} of {total}</small>
   </div>
-
+  <span class="track" aria-hidden="true"><span style:width="{total > 0 ? (unlocked / total) * 100 : 0}%"></span></span>
   {#if first}
     <div class="row">
       <span class="icon" class:locked={first.unlockedAt === null} aria-hidden="true">
         {#if first.icon && !brokenIcons.has(first.icon)}
           <img src={first.icon} alt="" onerror={() => first.icon && brokenIcons.add(first.icon)} />
         {:else}
-          <Icon name="trophy" size={32} />
+          <Icon name="trophy" size={20} />
         {/if}
       </span>
       <span class="text">
-        <span class="name">{first.name}</span>
+        <span class="name ellipsis">{first.name}</span>
         {#if first.description}
-          <span class="description">{first.description}</span>
+          <small class="ellipsis">{first.description}</small>
         {/if}
       </span>
-      {#if rows.length > 1 && showingSession}
-        <span class="more">+{rows.length - 1}</span>
-      {:else if !showingSession && first.rarity !== null}
-        <span class="more">{rarityPercent(first.rarity)}</span>
+      {#if showingSession}
+        <small class="new">{rows.length > 1 ? `${rows.length} this session` : "This session"}</small>
+      {:else if first.rarity !== null}
+        <small>{rarityPercent(first.rarity)}</small>
       {/if}
     </div>
   {/if}
 </section>
 
 <style>
-  section {
-    display: flex;
-    flex-direction: column;
-    gap: 0.2rem;
+  .track {
+    height: 0.06rem;
+    margin: 0 0.06rem;
+    border-radius: 0.03rem;
+    background: rgba(255, 255, 255, 0.16);
   }
 
-  .head,
+  .track span {
+    display: block;
+    height: 100%;
+    border-radius: 0.03rem;
+    background: var(--text);
+  }
+
   .row {
+    padding-right: 0.06rem;
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 0.2rem;
-  }
-
-  .title {
-    font-size: 0.25rem;
-    line-height: 0.32rem;
-    font-weight: 600;
-  }
-
-  .count,
-  .more {
-    font-size: 0.25rem;
-    font-weight: 500;
-    color: var(--text-strong);
-    font-variant-numeric: tabular-nums;
+    gap: 0.12rem;
   }
 
   .icon {
     flex: none;
-    width: 0.76rem;
-    height: 0.76rem;
-    border-radius: 0.14rem;
-    background: var(--fill-soft);
+    width: 0.48rem;
+    height: 0.48rem;
+    border-radius: 0.16rem;
+    background: var(--glass);
     display: grid;
     place-items: center;
     overflow: hidden;
@@ -118,23 +101,12 @@
     flex-direction: column;
   }
 
-  .name,
-  .description {
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
   .name {
-    font-size: 0.29rem;
-    line-height: 0.36rem;
-    font-weight: 600;
+    font-size: 0.15rem;
+    font-weight: 700;
   }
 
-  .description {
-    font-size: 0.25rem;
-    line-height: 0.32rem;
-    font-weight: 500;
-    color: var(--text-strong);
+  .row .new {
+    color: var(--live-text);
   }
 </style>

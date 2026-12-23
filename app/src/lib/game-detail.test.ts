@@ -3,7 +3,8 @@ import {
   FIRST_DETAIL_SPOT,
   detailActions,
   friendsPlaying,
-  aboutParts,
+  creditsLine,
+  genresLine,
   installProgress,
   libraryFolder,
   moveDetail,
@@ -63,11 +64,16 @@ describe("moveDetail", () => {
   });
 });
 
-describe("aboutParts", () => {
-  it("lines up two genres, the studio and the release date", () => {
-    expect(aboutParts(store)).toEqual(["Racing", "Simulation", "BeamNG", "29 May 2015"]);
-    expect(aboutParts({ ...store, genres: [], developers: [] })).toEqual(["29 May 2015"]);
-    expect(aboutParts(null)).toEqual([]);
+describe("genresLine and creditsLine", () => {
+  it("lines up three genres, then the studio and the release date", () => {
+    expect(genresLine(store)).toBe("Racing · Simulation · Early Access");
+    expect(creditsLine(store)).toBe("BeamNG · 29 May 2015");
+  });
+
+  it("leaves out what the store doesn't say", () => {
+    expect(genresLine({ ...store, genres: [] })).toBeNull();
+    expect(creditsLine({ ...store, developers: [] })).toBe("29 May 2015");
+    expect(creditsLine(null)).toBeNull();
   });
 });
 

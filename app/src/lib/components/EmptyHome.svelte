@@ -4,10 +4,13 @@
 </script>
 
 <script lang="ts">
+  import type { InputMode } from "$lib/input/gamepad-mapping";
+  import PadKey from "./PadKey.svelte";
   type Props = {
     title: string;
     body: string;
     actions: EmptyAction[];
+    mode: InputMode;
     focusedIndex: number;
     /** What Lounge found for each store, and the heading over it. */
     heading: string;
@@ -15,7 +18,7 @@
     onFocus: (index: number) => void;
   };
 
-  let { title, body, actions, focusedIndex, heading, stores, onFocus }: Props = $props();
+  let { title, body, actions, focusedIndex, mode, heading, stores, onFocus }: Props = $props();
 </script>
 
 <section class="empty" aria-label={title}>
@@ -29,7 +32,7 @@
           class="btn"
           class:focused={index === focusedIndex}
           onpointerenter={() => onFocus(index)}
-          onclick={action.run}>{action.label}</button
+          onclick={action.run}>{#if mode !== "keyboard" && index === focusedIndex}<PadKey {mode} />{/if}{action.label}</button
         >
       {/each}
     </div>
@@ -60,8 +63,8 @@
   .empty {
     position: absolute;
     left: var(--gutter);
-    bottom: 4.88rem;
-    width: 11.6rem;
+    bottom: 4.3rem;
+    width: 7.192rem;
     display: flex;
     flex-direction: column;
     align-items: flex-start;
@@ -69,45 +72,45 @@
 
   h1 {
     margin: 0;
-    font-size: 0.76rem;
-    line-height: 0.92rem;
+    font-size: 0.471rem;
+    line-height: 0.57rem;
     font-weight: 700;
     letter-spacing: -0.025em;
   }
 
   p {
-    max-width: 9.6rem;
-    margin: 0.16rem 0 0;
-    font-size: 0.31rem;
-    line-height: 0.42rem;
+    max-width: 5.952rem;
+    margin: 0.099rem 0 0;
+    font-size: 0.192rem;
+    line-height: 0.26rem;
     color: rgba(255, 255, 255, 0.84);
     text-wrap: pretty;
   }
 
   .actions {
-    margin-top: 0.36rem;
+    margin-top: 0.223rem;
     display: flex;
-    gap: 0.24rem;
+    gap: 0.149rem;
   }
 
   .actions .btn:first-child {
-    padding: 0 0.44rem;
+    padding: 0 0.273rem;
   }
 
   .stores {
     position: absolute;
     right: var(--gutter);
-    bottom: 4.88rem;
-    width: 3.8rem;
+    bottom: 4.3rem;
+    width: 2.356rem;
     display: flex;
     flex-direction: column;
-    gap: 0.2rem;
+    gap: 0.124rem;
   }
 
   h2 {
     margin: 0;
-    font-size: 0.25rem;
-    line-height: 0.32rem;
+    font-size: 0.155rem;
+    line-height: 0.198rem;
     font-weight: 600;
     color: rgba(255, 255, 255, 0.78);
   }
@@ -118,7 +121,7 @@
     list-style: none;
     display: flex;
     flex-direction: column;
-    gap: 0.2rem;
+    gap: 0.124rem;
   }
 
   li {
@@ -127,13 +130,13 @@
   }
 
   .name {
-    line-height: 0.36rem;
+    line-height: 0.223rem;
     font-weight: 600;
   }
 
   .status {
-    font-size: 0.25rem;
-    line-height: 0.32rem;
+    font-size: 0.155rem;
+    line-height: 0.198rem;
     font-weight: 500;
     color: rgba(255, 255, 255, 0.78);
   }
@@ -141,7 +144,7 @@
   .shelf {
     position: absolute;
     left: var(--gutter);
-    bottom: 1.53rem;
+    bottom: 1.02rem;
     display: flex;
     gap: 0.4rem;
   }

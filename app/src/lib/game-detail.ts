@@ -6,7 +6,7 @@ export type DetailSpot = { row: "actions" | "pictures"; index: number };
 
 export const FIRST_DETAIL_SPOT: DetailSpot = { row: "actions", index: 0 };
 
-const MAX_GENRES = 2;
+const MAX_GENRES = 3;
 
 export const detailActions = (options: {
   achievements: boolean;
@@ -47,11 +47,13 @@ export const moveDetail = (
   return direction === "up" ? { row: "actions", index: 0 } : spot;
 };
 
-/** Genres, studio and release date, as one line under the title. */
-export const aboutParts = (store: StoreInfo | null): string[] =>
-  store
-    ? [...store.genres.slice(0, MAX_GENRES), store.developers[0], store.releaseDate].filter((part): part is string => Boolean(part))
-    : [];
+export const genresLine = (store: StoreInfo | null): string | null =>
+  store && store.genres.length > 0 ? store.genres.slice(0, MAX_GENRES).join(" · ") : null;
+
+export const creditsLine = (store: StoreInfo | null): string | null => {
+  const parts = [store?.developers[0], store?.releaseDate].filter((part): part is string => Boolean(part));
+  return parts.length > 0 ? parts.join(" · ") : null;
+};
 
 /** What the progress line says while a game installs or converts. */
 export const installProgress = (download: Download): { title: string; note: string } => {

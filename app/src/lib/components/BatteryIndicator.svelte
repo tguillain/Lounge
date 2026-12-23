@@ -18,7 +18,7 @@
 {#if battery}
   {@const tone = batteryTone(battery)}
   <span class="battery {tone}" role="img" aria-label={batteryDescription(battery)} title={batteryDescription(battery)}>
-    <Icon name="gamepad" size={40} />
+    <Icon name="gamepad" size={25} />
     <span class="cell" aria-hidden="true">
       <span class="fill" style:width="{battery.percent}%"></span>
       {#if battery.charging}
@@ -33,39 +33,39 @@
   .battery {
     display: inline-flex;
     align-items: center;
-    gap: 0.14rem;
+    gap: 0.087rem;
     color: var(--text);
-    font-size: 0.25rem;
+    font-size: 0.155rem;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
   }
 
   .cell {
     position: relative;
-    width: 0.4rem;
-    height: 0.2rem;
-    padding: 0.02rem;
-    border: 0.02rem solid rgba(255, 255, 255, 0.8);
-    border-radius: 0.06rem;
+    width: 0.248rem;
+    height: 0.124rem;
+    padding: 0.012rem;
+    border: 0.012rem solid rgba(255, 255, 255, 0.8);
+    border-radius: 0.037rem;
     display: block;
   }
 
   .cell::after {
     content: "";
     position: absolute;
-    right: -0.06rem;
-    top: 0.05rem;
-    width: 0.03rem;
-    height: 0.06rem;
-    border-radius: 0 0.02rem 0.02rem 0;
+    right: -0.037rem;
+    top: 0.031rem;
+    width: 0.019rem;
+    height: 0.037rem;
+    border-radius: 0 0.012rem 0.012rem 0;
     background: rgba(255, 255, 255, 0.8);
   }
 
   .fill {
     display: block;
     height: 100%;
-    min-width: 0.02rem;
-    border-radius: 0.02rem;
+    min-width: 0.012rem;
+    border-radius: 0.012rem;
     background: var(--text);
   }
 
@@ -87,9 +87,9 @@
     top: 50%;
     left: 50%;
     width: auto;
-    height: 0.24rem;
+    height: 0.149rem;
     color: var(--text);
-    filter: drop-shadow(0 0 0.02rem rgba(0, 0, 0, 0.8));
+    filter: drop-shadow(0 0 0.012rem rgba(0, 0, 0, 0.8));
     transform: translate(-50%, -50%);
   }
 </style>

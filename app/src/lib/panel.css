@@ -1,0 +1,126 @@
+/* The blocks of the side panel. The corners are concentric: a block is 28,
+   its margin 12, so everything in it is 16. */
+.side-panel .block {
+  flex: none;
+  padding: 0.12rem;
+  border-radius: 0.28rem;
+  background: rgba(28, 28, 32, 0.94);
+  box-shadow:
+    inset 0 0 0 0.01rem rgba(255, 255, 255, 0.1),
+    0 0.16rem 0.4rem rgba(0, 0, 0, 0.3);
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+}
+
+.side-panel .block button {
+  border: 0;
+  border-radius: 0.16rem;
+  background: none;
+  color: var(--text);
+  font-size: 0.14rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.side-panel .block .on {
+  background: var(--text);
+  color: var(--bg);
+}
+
+.side-panel .block .focused {
+  box-shadow:
+    0 0 0 0.03rem #1c1c20,
+    0 0 0 0.055rem var(--text);
+}
+
+.side-panel .block .two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.12rem;
+}
+
+.side-panel .block .title {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.12rem;
+  padding: 0.04rem 0.06rem 0;
+  font-size: 0.15rem;
+  font-weight: 700;
+}
+
+.side-panel small {
+  font-size: 0.13rem;
+  font-weight: 500;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+.side-panel .block .on small {
+  color: #48484a;
+}
+
+.side-panel .ellipsis {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.side-panel .block .list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.04rem;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.side-panel .block .list button {
+  flex: none;
+  height: 0.52rem;
+  padding: 0 0.16rem;
+  display: flex;
+  align-items: center;
+  gap: 0.14rem;
+  font-size: 0.15rem;
+  text-align: left;
+}
+
+.side-panel .block .list button > .ellipsis {
+  flex: 1;
+}
+
+.side-panel .note {
+  margin: 0;
+  padding: 0 0.06rem;
+  font-size: 0.14rem;
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+
+.side-panel .error {
+  margin: 0;
+  padding: 0 0.18rem;
+  font-size: 0.14rem;
+  line-height: 1.4;
+  color: #ff8a80;
+}
+
+.side-panel .block .tile:not(.on) {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.side-panel .block .danger {
+  background: rgba(255, 69, 58, 0.16);
+  color: #ff8a80;
+}
+
+/* The hints stay at the bottom; the power row already pushes them there. */
+.side-panel > .under {
+  margin-top: auto;
+}
+
+.side-panel > .power ~ .under {
+  margin-top: 0;
+}

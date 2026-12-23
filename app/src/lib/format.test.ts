@@ -29,12 +29,12 @@ describe("playTimeLabel", () => {
   });
 
   it("shows minutes under an hour", () => {
-    expect(playTimeLabel(0, 12 * MINUTE_MS)).toBe("Playing for 12 min");
+    expect(playTimeLabel(0, 12 * MINUTE_MS)).toBe("12 min");
   });
 
   it("shows hours and padded minutes", () => {
-    expect(playTimeLabel(0, 72 * MINUTE_MS)).toBe("Playing for 1 h 12");
-    expect(playTimeLabel(0, 125 * MINUTE_MS)).toBe("Playing for 2 h 05");
+    expect(playTimeLabel(0, 72 * MINUTE_MS)).toBe("1 h 12");
+    expect(playTimeLabel(0, 125 * MINUTE_MS)).toBe("2 h 05");
   });
 });
 

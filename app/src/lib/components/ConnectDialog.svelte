@@ -142,46 +142,46 @@
     z-index: 31;
     left: 50%;
     top: 50%;
-    width: min(9.6rem, calc(100vw - 0.53rem));
-    max-height: calc(100vh - 0.53rem);
+    width: min(5.952rem, calc(100vw - 0.3286rem));
+    max-height: calc(100vh - 0.3286rem);
     overflow-y: auto;
-    padding: 0.46rem;
+    padding: 0.2852rem;
     transform: translate(-50%, -50%);
     user-select: text;
   }
 
   h2 {
-    margin: 0 0 0.23rem;
-    font-size: 0.36rem;
+    margin: 0 0 0.1426rem;
+    font-size: 0.2232rem;
     font-weight: 700;
   }
 
   ol {
-    margin: 0 0 0.33rem;
-    padding-left: 0.33rem;
+    margin: 0 0 0.2046rem;
+    padding-left: 0.2046rem;
     display: flex;
     flex-direction: column;
-    gap: 0.17rem;
-    font-size: 0.25rem;
+    gap: 0.1054rem;
+    font-size: 0.155rem;
     line-height: 1.45;
     color: var(--text-secondary);
   }
 
   code {
-    padding: 0.01rem 0.08rem;
-    border-radius: 0.08rem;
+    padding: 0.01rem 0.0496rem;
+    border-radius: 0.0496rem;
     background: rgba(255, 255, 255, 0.1);
-    font-size: 0.23rem;
+    font-size: 0.1426rem;
   }
 
   .link {
     display: block;
-    margin-top: 0.07rem;
+    margin-top: 0.0434rem;
     padding: 0;
     border: 0;
     background: none;
     color: var(--text);
-    font-size: 0.25rem;
+    font-size: 0.155rem;
     font-weight: 600;
     text-decoration: underline;
     cursor: pointer;
@@ -190,52 +190,52 @@
   form {
     display: flex;
     flex-direction: column;
-    gap: 0.13rem;
+    gap: 0.0806rem;
   }
 
   label {
-    font-size: 0.23rem;
+    font-size: 0.1426rem;
     font-weight: 600;
   }
 
   input {
-    height: 0.79rem;
-    padding: 0 0.23rem;
-    border-radius: 0.2rem;
+    height: 0.4898rem;
+    padding: 0 0.1426rem;
+    border-radius: 0.124rem;
     border: 0.01rem solid rgba(255, 255, 255, 0.2);
     background: #0a0a0c;
     color: var(--text);
     font: inherit;
-    font-size: 0.25rem;
+    font-size: 0.155rem;
   }
 
   input:focus {
-    outline: 0.03rem solid var(--text);
-    outline-offset: 0.03rem;
+    outline: 0.0186rem solid var(--text);
+    outline-offset: 0.0186rem;
   }
 
   .note {
     margin: 0;
-    font-size: 0.23rem;
+    font-size: 0.1426rem;
     line-height: 1.4;
     color: var(--text-tertiary);
   }
 
   .error {
-    margin: 0.07rem 0 0;
-    font-size: 0.23rem;
+    margin: 0.0434rem 0 0;
+    font-size: 0.1426rem;
     color: #ff8a80;
   }
 
   .buttons {
     display: flex;
-    gap: 0.17rem;
-    margin-top: 0.2rem;
+    gap: 0.1054rem;
+    margin-top: 0.124rem;
   }
 
   .buttons .btn {
-    height: 0.72rem;
-    font-size: 0.25rem;
+    height: 0.4464rem;
+    font-size: 0.155rem;
   }
 
   .buttons .btn:focus {
@@ -245,8 +245,8 @@
   }
 
   .link:focus {
-    outline: 0.03rem solid #fff;
-    outline-offset: 0.06rem;
+    outline: 0.0186rem solid #fff;
+    outline-offset: 0.0372rem;
   }
 
   button:disabled {

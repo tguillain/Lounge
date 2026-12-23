@@ -10,7 +10,12 @@
   import TopBar from "$lib/components/TopBar.svelte";
   import EmptyHome, { type EmptyAction } from "$lib/components/EmptyHome.svelte";
   import FriendsPanel from "$lib/components/FriendsPanel.svelte";
-  import GameMenu, { type MenuItem } from "$lib/components/GameMenu.svelte";
+  import SidePanel from "$lib/components/SidePanel.svelte";
+  import PanelControllers from "$lib/components/PanelControllers.svelte";
+  import PanelGame from "$lib/components/PanelGame.svelte";
+  import PanelList, { type MenuItem } from "$lib/components/PanelList.svelte";
+  import PanelPower from "$lib/components/PanelPower.svelte";
+  import PanelSound from "$lib/components/PanelSound.svelte";
   import Hints, { type Hint, type HintAction } from "$lib/components/Hints.svelte";
   import HomeHero from "$lib/components/HomeHero.svelte";
   import LaunchOverlay from "$lib/components/LaunchOverlay.svelte";
@@ -35,6 +40,7 @@
     getAudioOutputs,
     getPreferences,
     getSession,
+    getVolume,
     imageUrl,
     installGame,
     installUpdate,
@@ -86,12 +92,14 @@
     setLightbar,
     setQuickMenuShortcut,
     setStartWithWindows,
+    setMuted,
     setToggle,
+    setVolume,
     takeSettingsRequest,
     toggleFullscreen,
     watchDualSense,
   } from "$lib/api";
-  import { clockLabel, placeholderArt } from "$lib/format";
+  import { clockLabel, lastPlayedLabel, placeholderArt, playTimeValue, sizeLabel } from "$lib/format";
   import { demo } from "$lib/demo";
   import {
     friendsItems,
@@ -124,7 +132,8 @@
   import { FIRST_KEY, keyAt, matchesSearch, moveOnKeyboard, typeKey, type KeyPosition } from "$lib/search";
   import { applyConversion, applyDownloads } from "$lib/downloads";
   import { countLabel, isSecret, orderAchievements } from "$lib/achievements";
-  import { POWER_CHOICES, confirmationOf, type PowerChoice } from "$lib/power";
+  import { confirmationOf, type PowerChoice } from "$lib/power";
+  import { CENTER_ROWS, FIRST_SPOT, itemAt, moveSpot, spotOf, stepVolume, type QuickItem, type Spot } from "$lib/quick-menu";
   import { currentOutputLabel, markCurrent, outputTitle } from "$lib/audio";
   import { captureShortcut, shortcutLabel } from "$lib/shortcut";
   import type {
@@ -149,6 +158,7 @@
     Controller,
     PhoneLink,
     ConversionNews,
+    Volume,
   } from "$lib/types";
   import {
     FIRST_DETAIL_SPOT,
@@ -253,7 +263,10 @@
   let statsIndex = $state(0);
 
   let powerOpen = $state(false);
+  /** In the list that replaces the blocks: the outputs, or a confirmation. */
   let powerIndex = $state(0);
+  let powerSpot = $state<Spot>(FIRST_SPOT);
+  let volume = $state<Volume | null>(null);
   let powerConfirm = $state<PowerChoice | null>(null);
   let powerNote = $state<string | null>(null);
   let choosingOutput = $state(false);
@@ -1291,6 +1304,7 @@
         ? [
             {
               id: "achievements",
+              icon: "trophy" as const,
               label: "Achievements",
               value: achievements ? (countLabel(achievements) ?? undefined) : undefined,
               run: () => {
@@ -1304,6 +1318,7 @@
         ? [
             {
               id: "cancel-conversion",
+              icon: "close" as const,
               label: "Stop converting",
               run: () => {
                 closeMenu();
@@ -1314,6 +1329,7 @@
         : []),
       {
         id: "players",
+        icon: "players" as const,
         label: "Players",
         value: controllers.length > 0 ? String(controllers.length) : undefined,
         run: () => {
@@ -1325,6 +1341,7 @@
         ? [
             {
               id: "game-settings",
+              icon: "sliders" as const,
               label: "Game settings",
               run: () => {
                 closeMenu();
@@ -1335,17 +1352,28 @@
         : []),
       {
         id: "hide",
+        icon: game.hidden ? ("show" as const) : ("hide" as const),
         label: game.installed ? (game.hidden ? "Show on Home" : "Hide from Home") : game.hidden ? "Show in Not installed" : "Hide",
         run: () => {
           closeMenu();
           toggleHidden(game);
         },
       },
-      { id: "close", label: "Close", run: closeMenu },
     ];
   });
 
   const menuItems = $derived(gameMenuItems);
+  const menuLines = $derived.by<string[]>(() => {
+    if (!menuGame) {
+      return [];
+    }
+    const lastPlayed = lastPlayedLabel(menuGame.lastPlayed, now.getTime() / 1000);
+    const total = menuGame.playTime ? `${playTimeValue(menuGame.playTime)} in total` : null;
+    return [
+      lastPlayed ? `Last played ${lastPlayed}` : "Never played",
+      [total, sizeLabel(menuGame.sizeOnDisk)].filter(Boolean).join(" · "),
+    ].filter(Boolean);
+  });
 
   const loadOutputs = async () => {
     try {
@@ -1361,9 +1389,12 @@
     powerConfirm = null;
     choosingOutput = false;
     powerNote = null;
-    powerIndex = 0;
+    powerSpot = FIRST_SPOT;
     powerOpen = true;
     loadOutputs();
+    getVolume()
+      .then((loaded) => (volume = loaded))
+      .catch(() => (volume = null));
   };
 
   const closePower = () => {
@@ -1381,7 +1412,6 @@
   const leaveOutputs = () => {
     choosingOutput = false;
     powerNote = null;
-    powerIndex = 0;
   };
 
   const pickOutput = async (output: AudioOutput) => {
@@ -1392,6 +1422,7 @@
     try {
       await setAudioOutput(output);
       outputs = markCurrent(outputs, output.id);
+      volume = await getVolume().catch(() => volume);
       if (preferences?.sounds !== false) {
         playSound("select");
       }
@@ -1419,19 +1450,58 @@
   const choosePower = (choice: PowerChoice) => {
     if (confirmationOf(choice)) {
       powerConfirm = choice;
-      powerIndex = 0;
+      // On Cancel, as in the quick menu.
+      powerIndex = 1;
     } else {
       carryOut(choice);
     }
   };
 
   const cancelPowerConfirm = () => {
-    powerIndex = Math.max(0, POWER_CHOICES.findIndex((choice) => choice.id === powerConfirm)) + 1;
     powerConfirm = null;
   };
 
   const powerConfirmation = $derived(powerConfirm ? confirmationOf(powerConfirm) : null);
 
+  const changeVolume = async (level: number) => {
+    powerNote = null;
+    try {
+      if (volume) {
+        volume = { ...volume, level };
+      }
+      volume = await setVolume(level);
+    } catch (error) {
+      powerNote = String(error);
+    }
+  };
+
+  const toggleSound = async () => {
+    powerNote = null;
+    try {
+      volume = await setMuted(volume ? !volume.muted : true);
+    } catch (error) {
+      powerNote = String(error);
+    }
+  };
+
+  const activatePower = (item: QuickItem) => {
+    if (item === "sound" || item === "volume") {
+      toggleSound();
+    } else if (item === "output") {
+      openOutputs();
+    } else if (item === "settings") {
+      closePower();
+      openSettings();
+    } else if (item === "quit-lounge") {
+      choosePower("quit");
+    } else if (item === "sleep" || item === "restart" || item === "shut-down") {
+      choosePower(item);
+    }
+  };
+
+  const focusPower = (item: QuickItem) => (powerSpot = spotOf(CENTER_ROWS, item));
+
+  /** What takes the place of the blocks: a confirmation, or the outputs. */
   const powerItems = $derived.by<MenuItem[]>(() => {
     const choice = powerConfirm;
     if (choice && powerConfirmation) {
@@ -1440,32 +1510,37 @@
         { id: "cancel", label: "Cancel", run: cancelPowerConfirm },
       ];
     }
-    if (choosingOutput) {
-      if (outputs?.length === 0) {
-        return [{ id: "no-output", label: "No sound output found", run: leaveOutputs }];
-      }
-      return (outputs ?? []).map((output) => ({
-        id: output.id,
-        label: outputTitle(output),
-        value: output.current ? "In use" : undefined,
-        run: () => pickOutput(output),
-      }));
+    if (outputs?.length === 0) {
+      return [{ id: "no-output", label: "No sound output found", run: leaveOutputs }];
     }
-    return [
-      { id: "sound", label: "Sound output", value: currentOutputLabel(outputs) ?? "…", run: openOutputs },
-      ...POWER_CHOICES.map((entry) => ({ id: entry.id, label: entry.label, run: () => choosePower(entry.id) })),
-    ];
+    return (outputs ?? []).map((output) => ({
+      id: output.id,
+      label: outputTitle(output),
+      value: output.current ? "In use" : undefined,
+      run: () => pickOutput(output),
+    }));
   });
 
-  const powerTitle = $derived(choosingOutput ? "Sound output" : (powerConfirmation?.title ?? "Control Center"));
+  const powerListed = $derived(choosingOutput || powerConfirmation !== null);
+  const powerTitle = $derived(powerConfirmation?.title ?? "Sound output");
+  const powerFocused = $derived(powerListed ? null : itemAt(CENTER_ROWS, powerSpot));
   const outputsHint = $derived(
     choosingOutput && outputs?.length === 1 ? "Turn on your TV or plug in headphones to see more outputs here." : null,
   );
 
   const runPowerAction = (action: PadAction) => {
-    if (action === "up" || action === "down") {
+    if (!powerListed && (action === "up" || action === "down" || action === "left" || action === "right")) {
+      if (powerFocused === "volume" && volume && (action === "left" || action === "right")) {
+        changeVolume(stepVolume(volume.level, action));
+      } else {
+        powerSpot = moveSpot(CENTER_ROWS, powerSpot, action);
+      }
+      feedback();
+    } else if (!powerListed && action === "confirm" && powerFocused) {
+      activatePower(powerFocused);
+    } else if (action === "up" || action === "down") {
       const step = action === "down" ? 1 : -1;
-      powerIndex = (powerIndex + step + powerItems.length) % powerItems.length;
+      powerIndex = powerItems.length > 0 ? (powerIndex + step + powerItems.length) % powerItems.length : 0;
       feedback();
     } else if (action === "confirm") {
       powerItems[powerIndex]?.run();
@@ -1949,6 +2024,8 @@
       settingsIndex,
       menuIndex,
       powerIndex,
+      powerSpot.row,
+      powerSpot.column,
       powerConfirm,
       choosingOutput,
       achievementIndex,
@@ -2030,8 +2107,22 @@
 
   const screenHints = $derived.by<Hint[]>(() => {
     // These sheets carry their own reminders.
-    if (menuGame || powerOpen || playersGame || settingsGame || launching) {
+    if (playersGame || settingsGame || launching) {
       return [];
+    }
+    if (powerOpen) {
+      const onVolume = powerFocused === "volume";
+      return [
+        ...(onVolume ? [{ action: "navigate" as const, label: "Volume" }] : []),
+        { action: "confirm", label: onVolume ? (volume?.muted ? "Unmute" : "Mute") : "Select" },
+        { action: "back", label: powerListed ? "Back" : "Close" },
+      ];
+    }
+    if (menuGame) {
+      return [
+        { action: "confirm", label: "Select" },
+        { action: "back", label: "Close" },
+      ];
     }
     if (connectDialog) {
       return [
@@ -2152,8 +2243,18 @@
     ];
   });
 
+  /** The focused button shows the key that presses it: the hint would say it twice. */
+  const keyInButton = $derived(
+    inputMode !== "keyboard" &&
+      !covered &&
+      ((view === "home" && homeZone === "shelf") ||
+        (view === "detail" && viewerIndex === null && detailSpot.row === "actions" && ["play", "else"].includes(detailActionList[detailSpot.index] ?? ""))),
+  );
+
   /** The banner carries ○ while it means "Stop waiting". */
-  const hints = $derived(waitingBack ? screenHints.filter((hint) => hint.action !== "back") : screenHints);
+  const hints = $derived(
+    screenHints.filter((hint) => !(waitingBack && hint.action === "back") && !(keyInButton && hint.action === "confirm")),
+  );
 
   /** The hints are buttons too, for the mouse: Settings and Control Center live there. */
   const pressHint = (action: HintAction) => {
@@ -2365,6 +2466,9 @@
 />
 
 <div class="screen" style:--glow={glow.join(", ")}>
+  {#if view === "library" || view === "settings" || view === "stats" || (view === "home" && !selected)}
+    <div class="ambient" aria-hidden="true"></div>
+  {/if}
   {#if view === "home" && selected}
     {#key selected.id}
       <div class="hero-art" style:background={heroUrl ? undefined : placeholderArt(selected.name)}>
@@ -2378,21 +2482,12 @@
     <div class="scrim nothing"></div>
   {:else if view === "detail" && detailGame}
     {@const art = usableImage(detailGame.images.hero)}
-    {@const installing = detailGame.download && detailGame.download.kind !== "update" ? detailGame.download : null}
-    <div class="hero-art" class:unlit={installing} style:background={art ? undefined : placeholderArt(detailGame.name)}>
+    <div class="hero-art" style:background={art ? undefined : placeholderArt(detailGame.name)}>
       {#if art}
         <img src={art} alt="" decoding="async" onerror={() => markBroken(art)} />
       {/if}
     </div>
-    {#if installing}
-      <!-- The artwork lights up from the left as the game downloads. -->
-      <div class="hero-art reveal" style:--done={(installing.percent ?? 0) / 100} style:background={art ? undefined : placeholderArt(detailGame.name)}>
-        {#if art}
-          <img src={art} alt="" decoding="async" />
-        {/if}
-      </div>
-    {/if}
-    <div class="scrim" class:detail={!installing} class:installing></div>
+    <div class="scrim detail"></div>
   {:else if view === "achievements" && achievementsGame}
     {@const art = usableImage(achievementsGame.images.hero)}
     <div class="hero-art faded" style:background={art ? undefined : placeholderArt(achievementsGame.name)}>
@@ -2404,58 +2499,67 @@
   {/if}
 
   {#if view === "settings"}
-    <SettingsView
-      {rows}
-      focusedIndex={covered ? -1 : settingsIndex}
-      note={settingsNote}
-      onFocus={(index) => (settingsIndex = index)}
-      onActivate={activateSetting}
-    />
+    <div class="layout">
+      <SettingsView
+        {rows}
+        focusedIndex={covered ? -1 : settingsIndex}
+        note={settingsNote}
+        onFocus={(index) => (settingsIndex = index)}
+        onActivate={activateSetting}
+      />
+    </div>
   {:else if view === "detail" && detailGame}
-    <GameDetail
-      game={detailGame}
-      details={shownDetails}
-      achievements={achievementsOf(detailGame)}
-      friends={detailFriends}
-      sessions={playHistory}
-      running={detailGame.id === runningGameId}
-      {now}
-      error={launchError}
-      actions={detailActionList}
-      spot={viewerIndex === null && !covered ? detailSpot : null}
-      {isBroken}
-      onBroken={markBroken}
-      onFocus={(spot) => (detailSpot = spot)}
-      onAction={runDetailChoice}
-      onOpenPicture={(index) => {
-        detailSpot = { row: "pictures", index };
-        viewerIndex = index;
-      }}
-    />
+    <div class="layout">
+      <GameDetail
+        game={detailGame}
+        details={shownDetails}
+        achievements={achievementsOf(detailGame)}
+        friends={detailFriends}
+        sessions={playHistory}
+        running={detailGame.id === runningGameId}
+        {now}
+        error={launchError}
+        actions={detailActionList}
+        mode={inputMode}
+        spot={viewerIndex === null && !covered ? detailSpot : null}
+        {isBroken}
+        onBroken={markBroken}
+        onFocus={(spot) => (detailSpot = spot)}
+        onAction={runDetailChoice}
+        onOpenPicture={(index) => {
+          detailSpot = { row: "pictures", index };
+          viewerIndex = index;
+        }}
+      />
+    </div>
   {:else if view === "achievements" && achievementsGame}
-    <AchievementsView
-      game={achievementsGame}
-      result={shownAchievements}
-      achievements={orderedAchievements}
-      focusedIndex={covered ? -1 : achievementIndex}
-      revealed={revealedAchievements}
-      onFocus={(index) => (achievementIndex = index)}
-      onActivate={activateAchievement}
-      onRetry={() => achievementsGame && fetchAchievements(achievementsGame, true)}
-    />
+    <div class="layout">
+      <AchievementsView
+        game={achievementsGame}
+        result={shownAchievements}
+        achievements={orderedAchievements}
+        focusedIndex={covered ? -1 : achievementIndex}
+        revealed={revealedAchievements}
+        onFocus={(index) => (achievementIndex = index)}
+        onActivate={activateAchievement}
+        onRetry={() => achievementsGame && fetchAchievements(achievementsGame, true)}
+      />
+    </div>
   {:else if view === "stats" && library.status === "ready"}
-    <StatsView
-      games={allGames}
-      sessions={playHistory}
-      {now}
-      period={statsPeriod}
-      focusedIndex={covered ? null : statsIndex}
-      {isBroken}
-      onBroken={markBroken}
-      onFocus={(index) => (statsIndex = index)}
-      onOpen={openDetail}
-      onPeriod={setStatsPeriod}
-    />
+    <div class="layout">
+      <StatsView
+        games={allGames}
+        sessions={playHistory}
+        {now}
+        period={statsPeriod}
+        focusedIndex={covered ? null : statsIndex}
+        {isBroken}
+        onBroken={markBroken}
+        onFocus={(index) => (statsIndex = index)}
+        onOpen={openDetail}
+        onPeriod={setStatsPeriod}
+      />
+    </div>
   {:else if view === "library" && library.status === "ready"}
     <LibraryView
       games={libraryGames}
@@ -2482,6 +2586,7 @@
     />
   {:else if emptyHome}
     <EmptyHome
+      mode={inputMode}
       title={emptyHome.title}
       body={emptyHome.body}
       actions={emptyHome.actions}
@@ -2491,30 +2596,36 @@
       onFocus={(index) => (emptyIndex = index)}
     />
   {:else if selected}
-    <HomeHero
-      game={selected}
-      running={selectedIsRunning}
-      {now}
-      error={launchError}
-      achievements={achievementsOf(selected)}
-      onAchievements={() => selected && openAchievements(selected)}
-      {isBroken}
-      onBroken={markBroken}
-    />
-    {#if showFriends}
-      <FriendsPanel
-        items={friendItems}
-        {onlineCount}
-        pinned={pinnedFriends}
-        loading={friendsLoading}
-        needsSetup={friendsNotConnected}
-        problems={friendProblems}
-        focusedIndex={!covered && homeZone === "friends" ? friendIndex : null}
-        onActivate={activateFriendsItem}
-        onTogglePin={togglePin}
-      />
-    {/if}
-
+    <div class="layout home">
+      <div class="main-row">
+        <HomeHero
+          game={selected}
+          running={selectedIsRunning}
+          {now}
+          error={launchError}
+          achievements={achievementsOf(selected)}
+          onAchievements={() => selected && openAchievements(selected)}
+          mode={inputMode}
+          keyed={inputMode !== "keyboard" && homeZone === "shelf"}
+          onPrimary={() => selected && playOrReturn(selected)}
+          {isBroken}
+          onBroken={markBroken}
+        />
+        {#if showFriends}
+          <FriendsPanel
+            items={friendItems}
+            {onlineCount}
+            pinned={pinnedFriends}
+            loading={friendsLoading}
+            needsSetup={friendsNotConnected}
+            problems={friendProblems}
+            focusedIndex={!covered && homeZone === "friends" ? friendIndex : null}
+            onActivate={activateFriendsItem}
+            onTogglePin={togglePin}
+          />
+        {/if}
+      </div>
+    </div>
     <section class="shelf" aria-label="Recently played">
       <h2>Recently Played</h2>
       <Shelf
@@ -2537,15 +2648,20 @@
     </section>
   {/if}
 
-  <TopBar current={currentTab} mode={inputMode} clock={clockLabel(now)} onTab={goToTab} />
+  {#if !powerOpen && !menuGame}
+    <TopBar current={currentTab} mode={inputMode} clock={clockLabel(now)} {controllers} onTab={goToTab} />
+  {/if}
 
   {#if view === "library" && launchError}
     <p class="error" role="alert">{launchError}</p>
   {/if}
 
-  <div class="hints-bar" class:over={connectDialog !== null || installTarget !== null || (view === "detail" && viewerIndex !== null)}>
-    <Hints mode={inputMode} {hints} onPress={pressHint} />
-  </div>
+  <!-- The side panel carries its own. -->
+  {#if !menuGame && !powerOpen}
+    <div class="hints-bar" class:over={connectDialog !== null || installTarget !== null || (view === "detail" && viewerIndex !== null)}>
+      <Hints mode={inputMode} {hints} onPress={pressHint} />
+    </div>
+  {/if}
 
   {#if searchOpen}
     <SearchKeyboard
@@ -2650,28 +2766,35 @@
   {/if}
 
   {#if menuGame}
-    <GameMenu
-      title={menuGame.name}
-      items={menuItems}
-      focusedIndex={menuIndex}
-      mode={inputMode}
-      onFocus={(index) => (menuIndex = index)}
-      onClose={closeMenu}
-      onHint={pressHint}
-    />
+    <SidePanel label="Options" {now} mode={inputMode} {hints} showBattery={controllers.length < 2} onClose={closeMenu} onHint={pressHint}>
+      <PanelGame game={menuGame} fallbackName={menuGame.name} lines={menuLines} />
+      <PanelList items={menuItems} focusedIndex={menuIndex} onFocus={(index) => (menuIndex = index)} />
+    </SidePanel>
   {/if}
 
   {#if powerOpen}
-    <GameMenu
-      title={powerTitle}
-      items={powerItems}
-      focusedIndex={powerIndex}
-      mode={inputMode}
-      note={powerNote ?? powerConfirmation?.note ?? outputsHint}
-      onFocus={(index) => (powerIndex = index)}
-      onClose={closePower}
-      onHint={pressHint}
-    />
+    <SidePanel label="Control Center" {now} mode={inputMode} {hints} showBattery={controllers.length < 2} onClose={closePower} onHint={pressHint}>
+      {#if powerListed}
+        <PanelList
+          title={powerTitle}
+          note={powerConfirmation?.note ?? outputsHint}
+          items={powerItems}
+          focusedIndex={powerIndex}
+          onFocus={(index) => (powerIndex = index)}
+        />
+      {:else}
+        <PanelSound {outputs} {volume} focused={powerFocused} onFocus={focusPower} onActivate={activatePower} onVolume={changeVolume} />
+        {#if controllers.length > 1}
+          <PanelControllers {controllers} pinged={pingedControllers} />
+        {/if}
+      {/if}
+      {#if powerNote}
+        <p class="error" role="alert">{powerNote}</p>
+      {/if}
+      {#if !powerListed}
+        <PanelPower items={CENTER_ROWS[CENTER_ROWS.length - 1]} focused={powerFocused} onFocus={focusPower} onActivate={activatePower} />
+      {/if}
+    </SidePanel>
   {/if}
 
   {#if launching}
@@ -2716,35 +2839,18 @@
     opacity: 0.55;
   }
 
-  .hero-art.unlit {
-    filter: grayscale(0.9) brightness(0.3);
-  }
-
-  .hero-art.reveal {
-    --edge: calc(var(--gutter) + (100vw - 2 * var(--gutter)) * var(--done));
-    mask-image: linear-gradient(90deg, #000 calc(var(--edge) - 0.45rem), transparent calc(var(--edge) + 0.45rem));
-  }
-
   .scrim.home {
+    position: absolute;
+    inset: 0;
     background:
-      linear-gradient(180deg, rgba(11, 11, 13, 0.62) 0, rgba(11, 11, 13, 0.3) 1.1rem, rgba(11, 11, 13, 0) 2rem),
-      linear-gradient(0deg, var(--bg) 0, var(--bg) 1.3rem, rgba(11, 11, 13, 0.97) 3.3rem, rgba(11, 11, 13, 0.8) 4.5rem, rgba(11, 11, 13, 0.2) 6.4rem, rgba(11, 11, 13, 0) 7.6rem),
-      linear-gradient(90deg, rgba(11, 11, 13, 0.72) 0, rgba(11, 11, 13, 0.42) 6.2rem, rgba(11, 11, 13, 0) 10.8rem),
-      linear-gradient(270deg, rgba(11, 11, 13, 0.74) 0, rgba(11, 11, 13, 0.56) 4.2rem, rgba(11, 11, 13, 0) 7.2rem);
+      linear-gradient(90deg, rgba(10, 10, 12, 0.92) 0%, rgba(10, 10, 12, 0.6) 38%, rgba(10, 10, 12, 0) 70%),
+      linear-gradient(0deg, var(--bg) 0%, var(--bg) 22%, rgba(10, 10, 12, 0.7) 40%, rgba(10, 10, 12, 0) 65%);
   }
 
   .scrim.detail {
     background:
-      linear-gradient(180deg, rgba(11, 11, 13, 0.62) 0, rgba(11, 11, 13, 0.3) 1.1rem, rgba(11, 11, 13, 0) 2rem),
-      linear-gradient(0deg, var(--bg) 0, rgba(11, 11, 13, 0.94) 3rem, rgba(11, 11, 13, 0.8) 4.9rem, rgba(11, 11, 13, 0.08) 6.6rem, rgba(11, 11, 13, 0) 7.2rem),
-      linear-gradient(90deg, rgba(11, 11, 13, 0.82) 0, rgba(11, 11, 13, 0.62) 7rem, rgba(11, 11, 13, 0) 11.8rem);
-  }
-
-  .scrim.installing {
-    background:
-      linear-gradient(180deg, rgba(11, 11, 13, 0.62) 0, rgba(11, 11, 13, 0.3) 1.1rem, rgba(11, 11, 13, 0) 2rem),
-      linear-gradient(0deg, var(--bg) 0, rgba(11, 11, 13, 0.92) 2rem, rgba(11, 11, 13, 0.5) 3.3rem, rgba(11, 11, 13, 0) 4.8rem),
-      linear-gradient(90deg, rgba(11, 11, 13, 0.88) 0, rgba(11, 11, 13, 0.8) 6.2rem, rgba(11, 11, 13, 0.62) 8.4rem, rgba(11, 11, 13, 0) 11rem);
+      linear-gradient(90deg, rgba(10, 10, 12, 0.94) 0%, rgba(10, 10, 12, 0.7) 40%, rgba(10, 10, 12, 0.1) 75%),
+      linear-gradient(0deg, var(--bg) 0%, rgba(10, 10, 12, 0.92) 38%, rgba(10, 10, 12, 0) 65%);
   }
 
   .scrim.deep {
@@ -2760,18 +2866,18 @@
     position: absolute;
     left: 0;
     right: 0;
-    bottom: 1.53rem;
+    bottom: 1.02rem;
     display: flex;
     flex-direction: column;
-    gap: 0.3rem;
+    gap: 0.24rem;
   }
 
   .shelf h2 {
     position: relative;
     z-index: 3;
     margin: 0 var(--gutter);
-    font-size: 0.29rem;
-    line-height: 0.36rem;
+    font-size: 0.2rem;
+    line-height: 0.26rem;
     font-weight: 600;
   }
 
@@ -2780,7 +2886,7 @@
     z-index: 5;
     left: var(--gutter);
     right: var(--gutter);
-    bottom: 0.6rem;
+    bottom: 0.32rem;
     pointer-events: none;
   }
 
@@ -2886,5 +2992,40 @@
     to {
       transform: rotate(360deg);
     }
+  }
+
+  .ambient {
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 70vh;
+    background:
+      radial-gradient(40% 70% at 10% 0%, rgba(94, 92, 230, 0.4) 0%, transparent 100%),
+      radial-gradient(36% 60% at 48% 0%, rgba(255, 55, 95, 0.2) 0%, transparent 100%),
+      radial-gradient(40% 70% at 90% 0%, rgba(100, 210, 255, 0.26) 0%, transparent 100%),
+      radial-gradient(30% 50% at 70% 20%, rgba(191, 90, 242, 0.22) 0%, transparent 100%);
+    mask-image: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, 0.5) 50%, transparent 100%);
+    animation: fade-in 0.5s var(--ease);
+  }
+
+  .layout {
+    position: absolute;
+    inset: 0;
+    padding: 0.86rem var(--gutter) 0.56rem;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .layout.home {
+    bottom: 3.5rem;
+    padding-bottom: 0;
+  }
+
+  .main-row {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.48rem;
   }
 </style>

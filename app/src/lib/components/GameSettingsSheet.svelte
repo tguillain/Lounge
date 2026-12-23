@@ -115,30 +115,30 @@
     z-index: 21;
     left: 50%;
     top: 50%;
-    width: min(9.24rem, calc(100vw - 0.79rem));
-    max-height: calc(100vh - 1.58rem);
-    padding: 0.4rem;
+    width: min(5.7288rem, calc(100vw - 0.4898rem));
+    max-height: calc(100vh - 0.9796rem);
+    padding: 0.248rem;
     display: flex;
     flex-direction: column;
-    gap: 0.2rem;
+    gap: 0.124rem;
     transform: translate(-50%, -50%);
     animation: rise 0.22s var(--ease);
   }
 
   header {
-    margin: 0 0.07rem;
+    margin: 0 0.0434rem;
   }
 
   .game {
     margin: 0;
-    font-size: 0.23rem;
+    font-size: 0.1426rem;
     font-weight: 600;
     color: var(--text-tertiary);
   }
 
   h2 {
-    margin: 0.03rem 0 0;
-    font-size: 0.4rem;
+    margin: 0.0186rem 0 0;
+    font-size: 0.248rem;
     font-weight: 700;
   }
 
@@ -147,28 +147,28 @@
     overflow-y: auto;
     display: flex;
     flex-direction: column;
-    gap: 0.07rem;
+    gap: 0.0434rem;
     scrollbar-width: none;
   }
 
   h3 {
-    margin: 0.23rem 0.26rem 0.07rem;
-    font-size: 0.23rem;
+    margin: 0.1426rem 0.1612rem 0.0434rem;
+    font-size: 0.1426rem;
     font-weight: 600;
     color: var(--text-tertiary);
   }
 
   .row {
     flex: none;
-    min-height: 0.86rem;
-    padding: 0 0.26rem;
-    border-radius: 0.23rem;
-    font-size: 0.26rem;
+    min-height: 0.5332rem;
+    padding: 0 0.1612rem;
+    border-radius: 0.1426rem;
+    font-size: 0.1612rem;
     font-weight: 500;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 0.26rem;
+    gap: 0.1612rem;
     cursor: pointer;
     transition:
       background 0.15s ease,
@@ -188,8 +188,8 @@
   .value {
     display: flex;
     align-items: center;
-    gap: 0.1rem;
-    font-size: 0.25rem;
+    gap: 0.062rem;
+    font-size: 0.155rem;
     color: var(--text-tertiary);
   }
 
@@ -198,18 +198,18 @@
   }
 
   .current {
-    min-width: 1.49rem;
+    min-width: 0.9238rem;
     text-align: center;
   }
 
   .arrow {
-    width: 0.46rem;
-    height: 0.46rem;
+    width: 0.2852rem;
+    height: 0.2852rem;
     border: 0;
-    border-radius: 0.13rem;
+    border-radius: 0.0806rem;
     background: transparent;
     color: inherit;
-    font-size: 0.33rem;
+    font-size: 0.2046rem;
     line-height: 1;
     cursor: pointer;
     opacity: 0;
@@ -220,10 +220,10 @@
   }
 
   .switch {
-    width: 0.76rem;
-    height: 0.46rem;
-    padding: 0.05rem;
-    border-radius: 0.23rem;
+    width: 0.4712rem;
+    height: 0.2852rem;
+    padding: 0.031rem;
+    border-radius: 0.1426rem;
     background: rgba(255, 255, 255, 0.18);
     display: flex;
     transition: background 0.15s ease;
@@ -239,28 +239,28 @@
   }
 
   .knob {
-    width: 0.36rem;
-    height: 0.36rem;
+    width: 0.2232rem;
+    height: 0.2232rem;
     border-radius: 50%;
     background: #fff;
     transition: transform 0.15s ease;
   }
 
   .switch.on .knob {
-    transform: translateX(0.3rem);
+    transform: translateX(0.186rem);
   }
 
   .message,
   .note {
-    margin: 0 0.07rem;
-    font-size: 0.23rem;
+    margin: 0 0.0434rem;
+    font-size: 0.1426rem;
     line-height: 1.45;
     color: var(--text-tertiary);
   }
 
   .message {
-    padding: 0.26rem 0;
-    font-size: 0.25rem;
+    padding: 0.1612rem 0;
+    font-size: 0.155rem;
   }
 
   @keyframes appear {

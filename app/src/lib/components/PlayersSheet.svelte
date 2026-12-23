@@ -176,19 +176,19 @@
     z-index: 21;
     left: 50%;
     top: 50%;
-    width: min(12.54rem, calc(100vw - 0.79rem));
+    width: min(7.7748rem, calc(100vw - 0.4898rem));
     /* Tall enough for four controllers, a phone and both settings without scrolling. */
-    max-height: calc(100vh - 0.4rem);
-    padding: 0.32rem;
+    max-height: calc(100vh - 0.248rem);
+    padding: 0.1984rem;
     display: flex;
     flex-direction: column;
-    gap: 0.18rem;
+    gap: 0.1116rem;
     transform: translate(-50%, -50%);
     animation: rise 0.22s var(--ease);
   }
 
   header {
-    margin: 0 0.07rem;
+    margin: 0 0.0434rem;
   }
 
   .body {
@@ -196,7 +196,7 @@
     overflow-y: auto;
     display: flex;
     flex-direction: column;
-    gap: 0.18rem;
+    gap: 0.1116rem;
     scrollbar-width: none;
   }
 
@@ -206,14 +206,14 @@
 
   .game {
     margin: 0;
-    font-size: 0.23rem;
+    font-size: 0.1426rem;
     font-weight: 600;
     color: var(--text-tertiary);
   }
 
   h2 {
-    margin: 0.03rem 0 0;
-    font-size: 0.4rem;
+    margin: 0.0186rem 0 0;
+    font-size: 0.248rem;
     font-weight: 700;
   }
 
@@ -222,20 +222,20 @@
     padding: 0;
     list-style: none;
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(2.64rem, 1fr));
-    gap: 0.2rem;
+    grid-template-columns: repeat(auto-fill, minmax(1.6368rem, 1fr));
+    gap: 0.124rem;
   }
 
   .card {
-    padding: 0.14rem 0.2rem;
-    border-radius: 0.3rem;
+    padding: 0.0868rem 0.124rem;
+    border-radius: 0.186rem;
     background: rgba(255, 255, 255, 0.06);
-    border: 0.03rem solid transparent;
+    border: 0.0186rem solid transparent;
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
     align-content: center;
     align-items: center;
-    column-gap: 0.18rem;
+    column-gap: 0.1116rem;
     transition:
       border-color 0.2s ease,
       background 0.2s ease,
@@ -250,54 +250,54 @@
 
   .number {
     grid-row: span 3;
-    font-size: 0.56rem;
+    font-size: 0.3472rem;
     font-weight: 700;
     line-height: 1;
   }
 
   .name {
-    font-size: 0.25rem;
+    font-size: 0.155rem;
     font-weight: 600;
   }
 
   .detail {
-    font-size: 0.23rem;
+    font-size: 0.1426rem;
     color: var(--text-tertiary);
   }
 
   .lights {
-    margin-top: 0.06rem;
+    margin-top: 0.0372rem;
     display: flex;
-    gap: 0.08rem;
+    gap: 0.0496rem;
   }
 
   .light {
-    width: 0.17rem;
-    height: 0.07rem;
-    border-radius: 0.03rem;
+    width: 0.1054rem;
+    height: 0.0434rem;
+    border-radius: 0.0186rem;
     background: rgba(255, 255, 255, 0.14);
   }
 
   .light.lit {
     background: #fff;
-    box-shadow: 0 0 0.1rem rgba(255, 255, 255, 0.8);
+    box-shadow: 0 0 0.062rem rgba(255, 255, 255, 0.8);
   }
 
   .phones {
-    padding: 0.16rem;
-    border-radius: 0.3rem;
+    padding: 0.0992rem;
+    border-radius: 0.186rem;
     background: rgba(255, 255, 255, 0.06);
     display: flex;
     align-items: center;
-    gap: 0.3rem;
+    gap: 0.186rem;
   }
 
   .qr {
     flex: none;
-    width: 1.6rem;
-    height: 1.6rem;
-    padding: 0.1rem;
-    border-radius: 0.2rem;
+    width: 0.992rem;
+    height: 0.992rem;
+    padding: 0.062rem;
+    border-radius: 0.124rem;
     background: #fff;
   }
 
@@ -311,8 +311,8 @@
     margin: 0;
     display: flex;
     flex-direction: column;
-    gap: 0.06rem;
-    font-size: 0.23rem;
+    gap: 0.0372rem;
+    font-size: 0.1426rem;
     line-height: 1.45;
     color: var(--text-tertiary);
   }
@@ -322,24 +322,24 @@
   }
 
   .phones-title {
-    font-size: 0.26rem;
+    font-size: 0.1612rem;
     font-weight: 600;
     color: var(--text);
   }
 
   .url {
     font-family: ui-monospace, monospace;
-    font-size: 0.23rem;
+    font-size: 0.1426rem;
   }
 
   .layout-row {
-    padding: 0.14rem 0.26rem;
-    border-radius: 0.23rem;
+    padding: 0.0868rem 0.1612rem;
+    border-radius: 0.1426rem;
     background: rgba(255, 255, 255, 0.06);
     display: flex;
     flex-direction: column;
-    gap: 0.12rem;
-    border: 0.03rem solid transparent;
+    gap: 0.0744rem;
+    border: 0.0186rem solid transparent;
   }
 
   .layout-row.focused {
@@ -349,19 +349,19 @@
   .layout-players {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
-    gap: 0.13rem;
+    gap: 0.0806rem;
   }
 
   .layout-chip {
-    padding: 0.08rem 0.1rem;
+    padding: 0.0496rem 0.062rem;
     border: 0;
-    border-radius: 0.2rem;
+    border-radius: 0.124rem;
     background: rgba(255, 255, 255, 0.08);
     color: inherit;
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 0.03rem;
+    gap: 0.0186rem;
     cursor: pointer;
   }
 
@@ -371,27 +371,27 @@
   }
 
   .chip-player {
-    font-size: 0.33rem;
+    font-size: 0.2046rem;
     font-weight: 700;
   }
 
   .chip-layout {
-    font-size: 0.23rem;
+    font-size: 0.1426rem;
     opacity: 0.8;
   }
 
   .row {
-    min-height: 0.9rem;
-    padding: 0.12rem 0.26rem;
+    min-height: 0.558rem;
+    padding: 0.0744rem 0.1612rem;
     border: 0;
-    border-radius: 0.23rem;
+    border-radius: 0.1426rem;
     background: rgba(255, 255, 255, 0.06);
     color: inherit;
     text-align: left;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 0.26rem;
+    gap: 0.1612rem;
     cursor: pointer;
   }
 
@@ -403,26 +403,26 @@
   .text {
     display: flex;
     flex-direction: column;
-    gap: 0.05rem;
+    gap: 0.031rem;
   }
 
   .label {
-    font-size: 0.26rem;
+    font-size: 0.1612rem;
     font-weight: 600;
   }
 
   .description {
-    font-size: 0.23rem;
+    font-size: 0.1426rem;
     line-height: 1.4;
     opacity: 0.7;
   }
 
   .switch {
     flex: none;
-    width: 0.76rem;
-    height: 0.46rem;
-    padding: 0.05rem;
-    border-radius: 0.23rem;
+    width: 0.4712rem;
+    height: 0.2852rem;
+    padding: 0.031rem;
+    border-radius: 0.1426rem;
     background: rgba(255, 255, 255, 0.18);
     display: flex;
   }
@@ -437,28 +437,28 @@
   }
 
   .knob {
-    width: 0.36rem;
-    height: 0.36rem;
+    width: 0.2232rem;
+    height: 0.2232rem;
     border-radius: 50%;
     background: #fff;
     transition: transform 0.15s ease;
   }
 
   .switch.on .knob {
-    transform: translateX(0.3rem);
+    transform: translateX(0.186rem);
   }
 
   .message,
   .note {
-    margin: 0 0.07rem;
-    font-size: 0.23rem;
+    margin: 0 0.0434rem;
+    font-size: 0.1426rem;
     line-height: 1.45;
     color: var(--text-tertiary);
   }
 
   .message {
-    padding: 0.26rem 0;
-    font-size: 0.25rem;
+    padding: 0.1612rem 0;
+    font-size: 0.155rem;
   }
 
   @keyframes appear {

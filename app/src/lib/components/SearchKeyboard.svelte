@@ -27,7 +27,7 @@
 
 <div class="search" role="dialog" aria-label="Search your library">
   <label class="field">
-    <svg aria-hidden="true" width="0.33rem" height="0.33rem" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+    <svg aria-hidden="true" width="0.2rem" height="0.2rem" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
       <circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" />
     </svg>
     <input
@@ -56,7 +56,7 @@
             onclick={() => onPressKey({ row: rowIndex, column })}
           >
             {#if key.kind === "delete"}
-              <svg aria-label="Delete" width="0.33rem" height="0.33rem" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <svg aria-label="Delete" width="0.2rem" height="0.2rem" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M9 5h11v14H9l-6-7z" /><path d="M12.5 9.5l5 5M17.5 9.5l-5 5" />
               </svg>
             {:else}
@@ -73,15 +73,15 @@
   .search {
     position: fixed;
     left: 50%;
-    bottom: 1.19rem;
+    bottom: 0.72rem;
     z-index: 20;
-    width: min(12.54rem, calc(100vw - 0.79rem));
-    padding: 0.3rem;
-    border-radius: 0.43rem;
-    background: var(--surface);
-    border: 0.01rem solid var(--line);
-    box-shadow: 0 0.49rem 1.32rem rgba(0, 0, 0, 0.6);
-    backdrop-filter: blur(0.4rem);
+    width: min(7.6rem, calc(100vw - 0.48rem));
+    padding: 0.18rem;
+    border-radius: 0.26rem;
+    background: rgba(28, 28, 32, 0.92);
+    border: 0.01rem solid var(--glass-border);
+    box-shadow: 0 0.3rem 0.8rem rgba(0, 0, 0, 0.6);
+    backdrop-filter: blur(0.24rem);
     transform: translateX(-50%);
     animation: rise 0.22s var(--ease);
   }
@@ -89,10 +89,10 @@
   .field {
     display: flex;
     align-items: center;
-    gap: 0.2rem;
-    height: 0.92rem;
-    padding: 0 0.3rem;
-    border-radius: 0.26rem;
+    gap: 0.12rem;
+    height: 0.56rem;
+    padding: 0 0.18rem;
+    border-radius: 0.16rem;
     background: rgba(255, 255, 255, 0.08);
     color: var(--text-tertiary);
   }
@@ -104,7 +104,7 @@
     outline: none;
     background: transparent;
     font: inherit;
-    font-size: 0.36rem;
+    font-size: 0.22rem;
     font-weight: 600;
     color: var(--text);
     caret-color: var(--text);
@@ -117,27 +117,27 @@
 
   .count {
     flex-shrink: 0;
-    font-size: 0.23rem;
+    font-size: 0.14rem;
     font-variant-numeric: tabular-nums;
   }
 
   .keys {
     display: grid;
     grid-template-columns: repeat(10, 1fr);
-    gap: 0.13rem;
-    margin-top: 0.23rem;
+    gap: 0.08rem;
+    margin-top: 0.14rem;
   }
 
   .key {
-    height: 0.86rem;
+    height: 0.52rem;
     border: 0;
-    border-radius: 0.2rem;
+    border-radius: 0.12rem;
     background: rgba(255, 255, 255, 0.07);
     display: flex;
     align-items: center;
     justify-content: center;
     font: inherit;
-    font-size: 0.3rem;
+    font-size: 0.18rem;
     font-weight: 600;
     color: var(--text);
     cursor: pointer;
@@ -149,7 +149,7 @@
 
   .key.space,
   .key.done {
-    font-size: 0.25rem;
+    font-size: 0.15rem;
   }
 
   .key.done {
@@ -169,7 +169,7 @@
   @keyframes rise {
     from {
       opacity: 0;
-      transform: translate(-50%, 0.26rem);
+      transform: translate(-50%, 0.16rem);
     }
   }
 </style>

@@ -74,11 +74,11 @@
           >
             <span class="icon" aria-hidden="true">
               {#if hiddenNow}
-                <svg width="0.429rem" height="0.429rem" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
+                <svg width="0.26rem" height="0.26rem" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
               {:else if achievement.icon && !brokenIcons.has(achievement.icon)}
                 <img src={achievement.icon} alt="" loading="lazy" onerror={() => achievement.icon && brokenIcons.add(achievement.icon)} />
               {:else}
-                <svg width="0.429rem" height="0.429rem" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z" /><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3" /></svg>
+                <svg width="0.26rem" height="0.26rem" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z" /><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3" /></svg>
               {/if}
             </span>
             <span class="text">
@@ -113,22 +113,22 @@
 
 <style>
   .achievements {
-    position: absolute;
-    top: 1.4rem;
-    bottom: 1.25rem;
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    max-width: 9rem;
+    align-self: center;
+    margin-top: 0.36rem;
     display: flex;
     flex-direction: column;
-    left: 50%;
-    width: 12.54rem;
-    transform: translateX(-50%);
-    gap: 0.33rem;
+    gap: 0.2rem;
   }
 
   header {
     display: flex;
     align-items: flex-end;
     justify-content: space-between;
-    gap: 0.53rem;
+    gap: 0.32rem;
   }
 
   .title {
@@ -136,8 +136,8 @@
   }
 
   .game {
-    margin: 0 0 0.07rem;
-    font-size: 0.25rem;
+    margin: 0 0 0.04rem;
+    font-size: 0.15rem;
     font-weight: 600;
     color: var(--text-tertiary);
     white-space: nowrap;
@@ -147,35 +147,35 @@
 
   h1 {
     margin: 0;
-    font-size: 0.73rem;
+    font-size: 0.44rem;
     font-weight: 700;
     letter-spacing: -0.03em;
   }
 
   .progress {
-    flex: 0 0 4.29rem;
+    flex: 0 0 2.6rem;
     display: flex;
     flex-direction: column;
-    gap: 0.17rem;
-    padding-bottom: 0.1rem;
+    gap: 0.1rem;
+    padding-bottom: 0.06rem;
   }
 
   .count {
     margin: 0;
     text-align: right;
-    font-size: 0.25rem;
+    font-size: 0.15rem;
     color: var(--text-tertiary);
     font-variant-numeric: tabular-nums;
   }
 
   .count strong {
-    font-size: 0.36rem;
+    font-size: 0.22rem;
     color: var(--text);
   }
 
   .bar {
-    height: 0.1rem;
-    border-radius: 999px;
+    height: 0.06rem;
+    border-radius: 9.99rem;
     background: rgba(255, 255, 255, 0.12);
     overflow: hidden;
   }
@@ -193,26 +193,25 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 0.26rem;
+    gap: 0.16rem;
     margin: 0;
-    font-size: 0.28rem;
+    font-size: 0.17rem;
     color: var(--text-tertiary);
     text-align: center;
   }
 
   .message p {
     margin: 0;
-    max-width: 8.58rem;
+    max-width: 5.2rem;
   }
 
   .retry {
-    height: 0.76rem;
-    padding: 0 0.44rem;
-    border: 0;
-    border-radius: 999px;
-    background: #fff;
-    color: var(--bg);
-    font-size: 0.29rem;
+    height: 0.48rem;
+    padding: 0 0.28rem;
+    border-radius: 9.99rem;
+    background: var(--glass);
+    border: 0.01rem solid var(--glass-border);
+    font-size: 0.16rem;
     font-weight: 600;
     cursor: pointer;
   }
@@ -221,11 +220,9 @@
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-    margin: 0 -0.26rem;
-    padding: 0.3rem 0.26rem 0.79rem;
+    margin: 0 -0.16rem;
+    padding: 0.04rem 0.16rem 0.48rem;
     scrollbar-width: none;
-    /* The list fades out instead of being cut. */
-    mask-image: linear-gradient(180deg, transparent, #000 0.3rem, #000 calc(100% - 0.79rem), transparent);
   }
 
   .scroller::-webkit-scrollbar {
@@ -233,24 +230,24 @@
   }
 
   .list {
-    border-radius: var(--radius-panel);
-    background: var(--fill-soft);
+    border-radius: 0.18rem;
+    background: rgba(255, 255, 255, 0.06);
+    border: 0.01rem solid rgba(255, 255, 255, 0.08);
     overflow: hidden;
   }
 
   .row {
-    /* Clear of the fades. */
-    scroll-margin: 0.4rem 0 0.79rem;
     width: 100%;
-    min-height: 1.39rem;
-    padding: 0.2rem 0.33rem 0.2rem 0.23rem;
+    min-height: 0.84rem;
+    padding: 0.12rem 0.2rem 0.12rem 0.14rem;
     border: 0;
     background: transparent;
     display: flex;
     align-items: center;
-    gap: 0.3rem;
+    gap: 0.18rem;
     text-align: left;
     cursor: pointer;
+    scroll-margin: 0.24rem;
     transition:
       background 0.15s ease,
       color 0.15s ease;
@@ -275,9 +272,9 @@
 
   .icon {
     flex-shrink: 0;
-    width: 0.99rem;
-    height: 0.99rem;
-    border-radius: 0.2rem;
+    width: 0.6rem;
+    height: 0.6rem;
+    border-radius: 0.12rem;
     background: rgba(255, 255, 255, 0.08);
     display: grid;
     place-items: center;
@@ -310,11 +307,11 @@
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 0.07rem;
+    gap: 0.04rem;
   }
 
   .name {
-    font-size: 0.28rem;
+    font-size: 0.17rem;
     font-weight: 600;
   }
 
@@ -327,7 +324,7 @@
   }
 
   .description {
-    font-size: 0.23rem;
+    font-size: 0.14rem;
     line-height: 1.35;
     color: var(--text-tertiary);
   }
@@ -341,8 +338,8 @@
     display: flex;
     flex-direction: column;
     align-items: flex-end;
-    gap: 0.07rem;
-    font-size: 0.23rem;
+    gap: 0.04rem;
+    font-size: 0.13rem;
     color: var(--text-tertiary);
     text-align: right;
   }
@@ -353,16 +350,16 @@
 
   .when {
     font-weight: 600;
-    color: var(--text);
+    color: var(--live-text);
   }
 
   .row.focused .when {
-    color: var(--bg);
+    color: #1f8a3c;
   }
 
   .rare {
     font-weight: 600;
-    color: var(--text);
+    color: #ffd60a;
   }
 
   .row.focused .rare {
@@ -370,8 +367,8 @@
   }
 
   .note {
-    margin: 0.33rem 0.07rem 0;
-    font-size: 0.23rem;
+    margin: 0.2rem 0.04rem 0;
+    font-size: 0.14rem;
     line-height: 1.4;
     color: var(--text-tertiary);
   }

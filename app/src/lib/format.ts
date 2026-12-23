@@ -69,11 +69,11 @@ export const playTimeLabel = (startedAtMs: number, nowMs: number): string => {
   }
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;
-  return hours === 0 ? `Playing for ${rest} min` : `Playing for ${hours} h ${String(rest).padStart(2, "0")}`;
+  return hours === 0 ? `${rest} min` : `${hours} h ${String(rest).padStart(2, "0")}`;
 };
 
 export const dateLabel = (date: Date): string =>
-  date.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+  date.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
 
 export const clockLabel = (date: Date): string => date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
 

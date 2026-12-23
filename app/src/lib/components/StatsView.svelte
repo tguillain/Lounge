@@ -81,7 +81,7 @@
         {/if}
         {#if streak.current > 0 || streak.best > 0}
           <span class="streak">
-            <svg aria-hidden="true" width="0.33rem" height="0.33rem" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2c1 4 5 5.5 5 11a5 5 0 0 1-10 0c0-2.5 1.2-4 2.5-5 .3 2 1.5 3 2.5 3-1-3 0-6 0-9z" /></svg>
+            <svg aria-hidden="true" width="0.2rem" height="0.2rem" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2c1 4 5 5.5 5 11a5 5 0 0 1-10 0c0-2.5 1.2-4 2.5-5 .3 2 1.5 3 2.5 3-1-3 0-6 0-9z" /></svg>
             <span>
               <strong>{streak.current === 0 ? "No streak today" : `${streak.current}-day streak`}</strong>
               <small>Best: {streak.best} {streak.best === 1 ? "day" : "days"}</small>
@@ -94,7 +94,7 @@
           {#each days as day, index (index)}
             <span class="day" class:today={day.today} class:future={day.future}>
               <span class="value">{day.future ? "" : barLabel(day.minutes)}</span>
-              <span class="bar" style:height="{day.minutes === 0 ? 0.06 : Math.max(0.12, (day.minutes / busiestDay) * 1.6)}rem"></span>
+              <span class="bar" style:height="{day.minutes === 0 ? 0.04 : Math.max(0.08, (day.minutes / busiestDay) * 2.85)}rem"></span>
               <span class="letter">{day.label}</span>
             </span>
           {/each}
@@ -157,7 +157,7 @@
         {#each weeks as week, index (index)}
           <span class="week-bar" class:current={week.current}>
             <span class="value">{barLabel(week.minutes)}</span>
-            <span class="bar" style:height="{week.minutes === 0 ? 0.06 : Math.max(0.12, (week.minutes / busiestWeek) * 0.8)}rem"></span>
+            <span class="bar" style:height="{week.minutes === 0 ? 0.04 : Math.max(0.08, (week.minutes / busiestWeek) * 1.9)}rem"></span>
             <span class="letter">{index % 4 === 0 || week.current ? weekLabel(week) : "\u00a0"}</span>
           </span>
         {/each}
@@ -170,15 +170,14 @@
 
 <style>
   .stats {
-    position: absolute;
-    top: 1.4rem;
-    bottom: 1.25rem;
+    flex: 1;
+    min-height: 0;
     display: flex;
     flex-direction: column;
-    left: var(--gutter);
-    right: var(--gutter);
-    gap: 0.3rem;
+    gap: 0.2rem;
+    margin-top: 0.32rem;
     overflow-y: auto;
+    padding-bottom: 0.2rem;
     scrollbar-width: none;
     animation: rise 0.3s var(--ease);
   }
@@ -190,60 +189,66 @@
   .title {
     display: flex;
     align-items: baseline;
-    gap: 0.26rem;
+    gap: 0.16rem;
   }
 
   h1 {
     margin: 0;
-    font-size: 0.79rem;
+    font-size: 0.48rem;
     font-weight: 700;
     letter-spacing: -0.03em;
   }
 
   .count {
-    font-size: 0.28rem;
+    font-size: 0.17rem;
     color: var(--text-tertiary);
   }
 
   .grid {
+    flex: 1.32;
+    min-height: 0;
     display: grid;
     grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-    gap: 0.8rem;
+    gap: 0.2rem;
   }
 
+
   .card {
-    min-width: 0;
+    padding: 0.24rem;
+    border-radius: 0.22rem;
+    background: rgba(255, 255, 255, 0.06);
+    border: 0.01rem solid rgba(255, 255, 255, 0.1);
   }
 
   .week {
     display: flex;
-    gap: 0.53rem;
+    gap: 0.32rem;
   }
 
   .week-summary {
-    flex: 0 0 3.46rem;
+    flex: 0 0 2.1rem;
     display: flex;
     flex-direction: column;
-    gap: 0.13rem;
+    gap: 0.08rem;
   }
 
   .label {
-    font-size: 0.23rem;
+    font-size: 0.14rem;
     font-weight: 600;
     color: var(--text-tertiary);
   }
 
   .big {
-    font-size: 0.73rem;
+    font-size: 0.44rem;
     font-weight: 700;
     letter-spacing: -0.03em;
     font-variant-numeric: tabular-nums;
   }
 
   .difference {
-    font-size: 0.23rem;
+    font-size: 0.14rem;
     font-weight: 600;
-    color: var(--text);
+    color: var(--live-text);
   }
 
   .difference.down {
@@ -254,24 +259,12 @@
     margin-top: auto;
     display: flex;
     align-items: center;
-    gap: 0.17rem;
-  }
-
-  .game.focused .rank {
-    color: rgba(11, 11, 13, 0.6);
-  }
-
-  .game.focused .track {
-    background: rgba(11, 11, 13, 0.16);
-  }
-
-  .game.focused .fill {
-    background: var(--bg);
-  }
-
-  .weeks {
-    border-top: 0.01rem solid var(--line);
-    padding-top: 0.24rem;
+    gap: 0.1rem;
+    padding: 0.1rem 0.14rem;
+    border-radius: 0.14rem;
+    background: rgba(255, 159, 10, 0.12);
+    border: 0.01rem solid rgba(255, 159, 10, 0.3);
+    color: #ff9f0a;
   }
 
   .streak span {
@@ -281,11 +274,11 @@
   }
 
   .streak strong {
-    font-size: 0.25rem;
+    font-size: 0.15rem;
   }
 
   .streak small {
-    font-size: 0.23rem;
+    font-size: 0.12rem;
     color: var(--text-tertiary);
   }
 
@@ -294,8 +287,8 @@
     min-width: 0;
     display: flex;
     align-items: flex-end;
-    gap: 0.2rem;
-    min-height: 2.4rem;
+    gap: 0.12rem;
+    min-height: 2.1rem;
   }
 
   .day,
@@ -306,11 +299,11 @@
     flex-direction: column;
     align-items: center;
     justify-content: flex-end;
-    gap: 0.13rem;
+    gap: 0.08rem;
   }
 
   .value {
-    font-size: 0.23rem;
+    font-size: 0.12rem;
     color: var(--text-tertiary);
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
@@ -318,7 +311,7 @@
 
   .bar {
     width: 100%;
-    border-radius: 0.13rem;
+    border-radius: 0.08rem;
     background: rgba(255, 255, 255, 0.28);
   }
 
@@ -332,7 +325,7 @@
   }
 
   .letter {
-    font-size: 0.23rem;
+    font-size: 0.13rem;
     font-weight: 600;
     color: var(--text-tertiary);
     white-space: nowrap;
@@ -344,8 +337,8 @@
 
   .empty {
     margin: auto 0;
-    max-width: 7.26rem;
-    font-size: 0.25rem;
+    max-width: 4.4rem;
+    font-size: 0.15rem;
     line-height: 1.45;
     color: var(--text-secondary);
   }
@@ -353,69 +346,72 @@
   .top {
     display: flex;
     flex-direction: column;
-    gap: 0.2rem;
+    gap: 0.12rem;
   }
 
   .card-heading {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 0.2rem;
+    gap: 0.12rem;
   }
 
   h2 {
     margin: 0;
-    font-size: 0.28rem;
+    font-size: 0.17rem;
     font-weight: 600;
   }
 
   .note {
-    font-size: 0.23rem;
+    font-size: 0.13rem;
     color: var(--text-tertiary);
   }
 
   .periods {
     display: flex;
-    gap: 0.07rem;
-    padding: 0.07rem;
-    border-radius: 999px;
-    background: var(--fill-soft);
+    gap: 0.04rem;
+    padding: 0.04rem;
+    border-radius: 9.99rem;
+    background: rgba(255, 255, 255, 0.08);
   }
 
   .periods button {
-    padding: 0.1rem 0.2rem;
+    padding: 0.06rem 0.12rem;
     border: 0;
-    border-radius: 999px;
+    border-radius: 9.99rem;
     background: transparent;
     color: var(--text);
-    font-size: 0.23rem;
+    font-size: 0.13rem;
     font-weight: 500;
     cursor: pointer;
   }
 
   .periods button.active {
-    background: rgba(255, 255, 255, 0.22);
-    color: var(--text);
+    background: var(--text);
+    color: var(--bg);
     font-weight: 600;
   }
 
   ol {
+    flex: 1;
+    justify-content: space-evenly;
     list-style: none;
     margin: 0;
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 0.07rem;
+    gap: 0.04rem;
   }
 
   .game {
     display: flex;
     align-items: center;
-    gap: 0.23rem;
-    padding: 0.1rem 0.17rem;
-    width: 100%;
+    gap: 0.14rem;
+    padding: 0.1rem;
+    margin: 0 -0.1rem;
+    width: calc(100% + 0.2rem);
     border: 0;
-    border-radius: 0.23rem;
+    border-radius: 0.14rem;
     background: transparent;
     color: var(--text);
     text-align: left;
@@ -424,8 +420,8 @@
   }
 
   .game.focused {
-    background: #fff;
-    color: var(--bg);
+    background: rgba(255, 255, 255, 0.12);
+    box-shadow: inset 0 0 0 0.02rem var(--text);
   }
 
   .game:focus-visible {
@@ -433,8 +429,8 @@
   }
 
   .rank {
-    width: 0.33rem;
-    font-size: 0.25rem;
+    width: 0.2rem;
+    font-size: 0.15rem;
     font-weight: 700;
     color: var(--text-tertiary);
     text-align: right;
@@ -442,9 +438,9 @@
 
   .art {
     flex: 0 0 auto;
-    width: 1.19rem;
-    height: 0.56rem;
-    border-radius: 0.13rem;
+    width: 1.07rem;
+    height: 0.6rem;
+    border-radius: 0.08rem;
     overflow: hidden;
   }
 
@@ -465,8 +461,8 @@
   .game-line {
     display: flex;
     justify-content: space-between;
-    gap: 0.2rem;
-    font-size: 0.25rem;
+    gap: 0.12rem;
+    font-size: 0.17rem;
     font-weight: 600;
   }
 
@@ -483,8 +479,8 @@
   }
 
   .track {
-    height: 0.1rem;
-    border-radius: 999px;
+    height: 0.06rem;
+    border-radius: 9.99rem;
     background: rgba(255, 255, 255, 0.1);
     overflow: hidden;
   }
@@ -501,32 +497,35 @@
   }
 
   .weeks {
+    flex: 1;
+    min-height: 0;
     display: flex;
     flex-direction: column;
-    gap: 0.26rem;
+    gap: 0.16rem;
   }
 
   .week-bars {
+    flex: 1;
     display: flex;
     align-items: flex-end;
-    gap: 0.17rem;
-    min-height: 1.35rem;
+    gap: 0.1rem;
+    min-height: 1.4rem;
   }
 
   .week-bar .bar {
-    border-radius: 0.1rem;
+    border-radius: 0.06rem;
     background: rgba(255, 255, 255, 0.22);
   }
 
   .week-bar .letter {
-    font-size: 0.23rem;
+    font-size: 0.13rem;
     font-weight: 500;
   }
 
   @keyframes rise {
     from {
       opacity: 0;
-      transform: translateY(0.4rem);
+      transform: translateY(0.24rem);
     }
   }
 </style>

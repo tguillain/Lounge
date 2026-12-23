@@ -180,11 +180,11 @@
       >
         {#if item.kind === "search"}
           <span class="text">
-            <Icon name="search" size={32} />
+            <Icon name="search" size={19} />
             <span class="query">{search ? `“${search}”` : "Search"}</span>
           </span>
           {#if search}
-            <span class="glyph"><Icon name="close" size={24} /></span>
+            <span class="glyph"><Icon name="close" size={14} /></span>
           {:else}
             <span class="glyph" aria-hidden="true">
               {#if mode === "playstation"}
@@ -200,7 +200,7 @@
         {:else}
           <span class="text">{SORT_LABELS[item.sort]}</span>
           {#if item.sort === sort}
-            <span class="check"><Icon name="check" size={30} /></span>
+            <span class="check"><Icon name="check" size={18} /></span>
           {/if}
         {/if}
       </button>
@@ -223,7 +223,7 @@
     bottom: 0;
     overflow-y: auto;
     /* The left edge is the screen's: the light of the first column passes behind the filters. */
-    padding: 1.68rem 0.6rem 2.2rem 4.8rem;
+    padding: 1.36rem 0.6rem 1.7rem 3.96rem;
     scrollbar-width: none;
   }
 
@@ -255,21 +255,21 @@
 
   .library::after {
     bottom: 0;
-    height: 2.2rem;
-    background: linear-gradient(0deg, var(--bg) 0, var(--bg) 1.16rem, rgba(11, 11, 13, 0.82) 1.5rem, rgba(11, 11, 13, 0) 2.2rem);
+    height: 1.7rem;
+    background: linear-gradient(0deg, var(--bg) 0, var(--bg) 0.7rem, rgba(10, 10, 12, 0.8) 1rem, rgba(10, 10, 12, 0) 1.7rem);
   }
 
   .grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, 2.4rem);
-    column-gap: 0.4rem;
+    grid-template-columns: repeat(auto-fill, 2.56rem);
+    column-gap: 0.44rem;
     row-gap: 0.44rem;
   }
 
   .card {
     position: relative;
-    width: 2.4rem;
-    height: 4.42rem;
+    width: 2.56rem;
+    height: 4.46rem;
     padding: 0;
     border: 0;
     background: none;
@@ -292,8 +292,8 @@
     position: absolute;
     left: 0;
     top: 0;
-    width: 2.4rem;
-    height: 3.6rem;
+    width: 2.56rem;
+    height: 3.84rem;
   }
 
   /* The light stays behind every cover, the neighbours' included. */
@@ -356,8 +356,8 @@
   .caption {
     position: absolute;
     left: 0;
-    top: 3.8rem;
-    width: 2.4rem;
+    top: 4rem;
+    width: 2.56rem;
     display: flex;
     flex-direction: column;
     transition: transform 0.28s var(--ease);
@@ -369,8 +369,8 @@
   }
 
   .name {
-    font-size: 0.25rem;
-    line-height: 0.32rem;
+    font-size: 0.165rem;
+    line-height: 0.22rem;
     font-weight: 600;
     white-space: nowrap;
     overflow: hidden;
@@ -378,8 +378,8 @@
   }
 
   .detail {
-    font-size: 0.23rem;
-    line-height: 0.3rem;
+    font-size: 0.145rem;
+    line-height: 0.2rem;
     font-weight: 500;
     opacity: 0.84;
     white-space: nowrap;
@@ -387,18 +387,27 @@
     text-overflow: ellipsis;
   }
 
+  /* Rayons concentriques : panneau 28, marge 10, lignes 18. */
   aside {
     position: absolute;
     z-index: 4;
-    left: 0.56rem;
-    top: 1.6rem;
-    bottom: 1.2rem;
-    width: 3.48rem;
+    left: var(--gutter);
+    top: 1.36rem;
+    width: 2.88rem;
+    padding: 0.1rem;
+    border-radius: 0.28rem;
     display: flex;
     flex-direction: column;
-    overflow-y: auto;
-    scrollbar-width: none;
+    background: linear-gradient(160deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.05) 45%, rgba(255, 255, 255, 0.09));
+    backdrop-filter: blur(0.28rem) saturate(1.9) brightness(1.12);
+    box-shadow:
+      inset 0 0.012rem 0.006rem rgba(255, 255, 255, 0.5),
+      inset 0.01rem 0 0.01rem rgba(255, 255, 255, 0.18),
+      inset 0 -0.01rem 0.006rem rgba(255, 255, 255, 0.2),
+      inset 0 0 0.24rem rgba(255, 255, 255, 0.07),
+      0 0.18rem 0.5rem rgba(0, 0, 0, 0.35);
   }
+
 
   aside::-webkit-scrollbar {
     display: none;
@@ -406,8 +415,8 @@
 
   .row {
     flex: none;
-    height: 0.6rem;
-    padding: 0 0.24rem;
+    height: 0.44rem;
+    padding: 0 0.15rem;
     border: 0;
     border-radius: 0.18rem;
     background: transparent;
@@ -415,15 +424,15 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 0.16rem;
-    font-size: 0.29rem;
+    gap: 0.099rem;
+    font-size: 0.165rem;
     font-weight: 500;
     text-align: left;
     cursor: pointer;
   }
 
   .search {
-    margin-bottom: 0.28rem;
+    margin-bottom: 0.174rem;
   }
 
   .row.on {
@@ -445,7 +454,7 @@
     min-width: 0;
     display: flex;
     align-items: center;
-    gap: 0.16rem;
+    gap: 0.099rem;
   }
 
   .query {
@@ -455,33 +464,33 @@
   }
 
   .count {
-    font-size: 0.25rem;
+    font-size: 0.155rem;
     font-weight: 500;
     opacity: 0.84;
     font-variant-numeric: tabular-nums;
   }
 
   .check {
-    margin-right: -0.06rem;
+    margin-right: -0.037rem;
   }
 
   .glyph {
     flex: none;
-    width: 0.4rem;
-    height: 0.4rem;
+    width: 0.248rem;
+    height: 0.248rem;
     border-radius: 50%;
     background: rgba(255, 255, 255, 0.2);
     color: var(--text);
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 0.23rem;
+    font-size: 0.143rem;
     font-weight: 600;
   }
 
   .glyph svg {
-    width: 0.24rem;
-    height: 0.24rem;
+    width: 0.149rem;
+    height: 0.149rem;
     fill: none;
     stroke: currentColor;
     stroke-width: 2.6;
@@ -494,10 +503,10 @@
   }
 
   h2 {
-    margin: 0.32rem 0 0.1rem;
-    padding: 0 0.24rem;
-    font-size: 0.23rem;
-    line-height: 0.3rem;
+    margin: 0.198rem 0 0.062rem;
+    padding: 0 0.15rem;
+    font-size: 0.143rem;
+    line-height: 0.186rem;
     font-weight: 600;
     color: rgba(255, 255, 255, 0.62);
   }

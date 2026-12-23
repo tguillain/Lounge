@@ -72,31 +72,31 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 0.46rem;
+    gap: 0.2852rem;
     text-align: center;
   }
 
   .logo {
-    max-width: 9.24rem;
-    max-height: 3.3rem;
+    max-width: 5.7288rem;
+    max-height: 2.046rem;
     object-fit: contain;
-    filter: drop-shadow(0 0.1rem 0.49rem rgba(0, 0, 0, 0.45));
+    filter: drop-shadow(0 0.062rem 0.3038rem rgba(0, 0, 0, 0.45));
   }
 
   .logo.light {
-    filter: brightness(0) invert(1) drop-shadow(0 0.1rem 0.49rem rgba(0, 0, 0, 0.45));
+    filter: brightness(0) invert(1) drop-shadow(0 0.062rem 0.3038rem rgba(0, 0, 0, 0.45));
   }
 
   h1 {
     margin: 0;
-    font-size: 1.06rem;
+    font-size: 0.6572rem;
     font-weight: 700;
     letter-spacing: -0.03em;
   }
 
   .progress {
-    width: 3.63rem;
-    height: 0.05rem;
+    width: 2.2506rem;
+    height: 0.031rem;
     border-radius: 999px;
     background: rgba(255, 255, 255, 0.18);
     overflow: hidden;
@@ -113,14 +113,14 @@
 
   p {
     margin: 0;
-    font-size: 0.28rem;
+    font-size: 0.1736rem;
     font-weight: 500;
   }
 
   .footer {
     position: absolute;
     right: var(--gutter);
-    bottom: 0.6rem;
+    bottom: 0.372rem;
   }
 
   @keyframes appear {

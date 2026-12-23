@@ -70,7 +70,7 @@
 
   <div class="buttons">
     <button type="button" class="btn" class:focused={focusedIndex === 0} bind:this={buttons[0]} onpointerenter={() => onFocus(0)} onclick={onContinue}>
-      <svg aria-hidden="true" width="0.297rem" height="0.297rem" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18a4.5 4.5 0 0 1-.5-9A6 6 0 0 1 18 8a4 4 0 0 1 0 8" /><path d="M12 12v8M9 17l3 3 3-3" /></svg>
+      <svg aria-hidden="true" width="0.1841rem" height="0.1841rem" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18a4.5 4.5 0 0 1-.5-9A6 6 0 0 1 18 8a4 4 0 0 1 0 8" /><path d="M12 12v8M9 17l3 3 3-3" /></svg>
       Continue in Steam
     </button>
     <button type="button" class="btn" class:focused={focusedIndex === 1} bind:this={buttons[1]} onpointerenter={() => onFocus(1)} onclick={onCancel}>Cancel</button>
@@ -90,29 +90,29 @@
     z-index: 31;
     left: 50%;
     top: 50%;
-    width: min(10.23rem, calc(100vw - 0.53rem));
+    width: min(6.3426rem, calc(100vw - 0.3286rem));
     /* Centred, it stops above the button hints at the bottom of the screen. */
-    max-height: calc(100vh - 2.4rem);
+    max-height: calc(100vh - 1.488rem);
     overflow-y: auto;
-    padding: 0.49rem;
+    padding: 0.3038rem;
     box-sizing: border-box;
     transform: translate(-50%, -50%);
     display: flex;
     flex-direction: column;
-    gap: 0.33rem;
+    gap: 0.2046rem;
   }
 
   .heading {
     display: flex;
     align-items: center;
-    gap: 0.26rem;
+    gap: 0.1612rem;
   }
 
   .art {
     flex: 0 0 auto;
-    width: 1.85rem;
-    height: 0.86rem;
-    border-radius: 0.17rem;
+    width: 1.147rem;
+    height: 0.5332rem;
+    border-radius: 0.1054rem;
     overflow: hidden;
   }
 
@@ -123,14 +123,14 @@
   }
 
   .eyebrow {
-    font-size: 0.23rem;
+    font-size: 0.1426rem;
     font-weight: 600;
     color: var(--text-tertiary);
   }
 
   h2 {
-    margin: 0.03rem 0 0;
-    font-size: 0.43rem;
+    margin: 0.0186rem 0 0;
+    font-size: 0.2666rem;
     font-weight: 700;
     letter-spacing: -0.02em;
   }
@@ -147,7 +147,7 @@
     min-height: 0;
     display: flex;
     flex-direction: column;
-    gap: 0.17rem;
+    gap: 0.1054rem;
   }
 
   /* With many drives only their list scrolls: the buttons keep their margin. */
@@ -156,23 +156,23 @@
   }
 
   .label {
-    font-size: 0.23rem;
+    font-size: 0.1426rem;
     font-weight: 600;
     color: var(--text-secondary);
   }
 
   .library {
     flex: none;
-    padding: 0.23rem 0.26rem;
-    border-radius: 0.26rem;
+    padding: 0.1426rem 0.1612rem;
+    border-radius: 0.1612rem;
     background: var(--fill-soft);
     display: flex;
     flex-direction: column;
-    gap: 0.13rem;
+    gap: 0.0806rem;
   }
 
   .library.loading {
-    height: 0.86rem;
+    height: 0.5332rem;
     animation: pulse 1.4s ease-in-out infinite;
   }
 
@@ -180,12 +180,12 @@
     display: flex;
     align-items: baseline;
     justify-content: space-between;
-    gap: 0.2rem;
+    gap: 0.124rem;
   }
 
   .path {
     min-width: 0;
-    font-size: 0.25rem;
+    font-size: 0.155rem;
     font-weight: 600;
     white-space: nowrap;
     overflow: hidden;
@@ -194,13 +194,13 @@
 
   .free {
     flex-shrink: 0;
-    font-size: 0.23rem;
+    font-size: 0.1426rem;
     color: var(--text-secondary);
     font-variant-numeric: tabular-nums;
   }
 
   .track {
-    height: 0.1rem;
+    height: 0.062rem;
     border-radius: 999px;
     background: rgba(255, 255, 255, 0.1);
     overflow: hidden;
@@ -214,19 +214,19 @@
 
   .note {
     margin: 0;
-    font-size: 0.23rem;
+    font-size: 0.1426rem;
     line-height: 1.45;
     color: var(--text-tertiary);
   }
 
   .buttons {
     display: flex;
-    gap: 0.17rem;
+    gap: 0.1054rem;
   }
 
   .buttons .btn {
-    height: 0.72rem;
-    font-size: 0.26rem;
+    height: 0.4464rem;
+    font-size: 0.1612rem;
   }
 
   .buttons .btn:focus-visible {

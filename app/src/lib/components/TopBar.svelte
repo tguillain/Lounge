@@ -3,12 +3,14 @@
 </script>
 
 <script lang="ts">
+  import ControllersBar from "./ControllersBar.svelte";
   import BatteryIndicator from "./BatteryIndicator.svelte";
   import type { InputMode } from "$lib/input/gamepad-mapping";
+  import type { Controller } from "$lib/types";
 
-  type Props = { current: Tab | null; mode: InputMode; clock: string; onTab: (tab: Tab) => void };
+  type Props = { current: Tab | null; mode: InputMode; clock: string; controllers: Controller[]; onTab: (tab: Tab) => void };
 
-  let { current, mode, clock, onTab }: Props = $props();
+  let { current, mode, clock, controllers, onTab }: Props = $props();
 
   const TABS: { id: Tab; label: string }[] = [
     { id: "home", label: "Home" },
@@ -19,7 +21,13 @@
 </script>
 
 <header>
-  <div class="status"><BatteryIndicator /></div>
+  <div class="status">
+    {#if controllers.length > 1}
+      <ControllersBar {controllers} />
+    {:else}
+      <BatteryIndicator />
+    {/if}
+  </div>
   <div class="tabs">
     <span class="shoulder" aria-hidden="true">{SHOULDERS[mode][0]}</span>
     <nav aria-label="Main navigation">
@@ -43,8 +51,8 @@
     z-index: 5;
     left: var(--gutter);
     right: var(--gutter);
-    top: 0.46rem;
-    height: 0.68rem;
+    top: 0.36rem;
+    height: 0.48rem;
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
     align-items: center;
@@ -57,42 +65,42 @@
   .tabs {
     display: flex;
     align-items: center;
-    gap: 0.2rem;
+    gap: 0.12rem;
   }
 
   .shoulder {
-    width: 0.56rem;
-    height: 0.4rem;
-    border-radius: 0.12rem;
+    width: 0.336rem;
+    height: 0.24rem;
+    border-radius: 0.072rem;
     background: rgba(20, 20, 23, 0.55);
-    box-shadow: inset 0 0 0 0.01rem rgba(255, 255, 255, 0.2);
+    box-shadow: inset 0 0 0 0.006rem rgba(255, 255, 255, 0.2);
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 0.23rem;
+    font-size: 0.138rem;
     font-weight: 600;
   }
 
   nav {
-    height: 0.68rem;
-    padding: 0.06rem;
-    border-radius: 0.34rem;
+    height: 0.48rem;
+    padding: 0.05rem;
+    border-radius: 0.24rem;
     display: flex;
-    gap: 0.04rem;
+    gap: 0.024rem;
     background: var(--surface-glass);
-    backdrop-filter: blur(0.32rem) saturate(1.5);
+    backdrop-filter: blur(0.192rem) saturate(1.5);
     box-shadow:
-      inset 0 0.01rem 0 rgba(255, 255, 255, 0.2),
-      inset 0 0 0 0.005rem rgba(255, 255, 255, 0.14);
+      inset 0 0.006rem 0 rgba(255, 255, 255, 0.2),
+      inset 0 0 0 0.003rem rgba(255, 255, 255, 0.14);
   }
 
   button {
-    height: 0.56rem;
-    padding: 0 0.34rem;
+    height: 0.38rem;
+    padding: 0 0.204rem;
     border: 0;
-    border-radius: 0.28rem;
+    border-radius: 0.19rem;
     background: transparent;
-    font-size: 0.29rem;
+    font-size: 0.155rem;
     font-weight: 500;
     color: var(--text-secondary);
     cursor: pointer;
@@ -109,7 +117,7 @@
 
   .clock {
     justify-self: end;
-    font-size: 0.31rem;
+    font-size: 0.186rem;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
   }

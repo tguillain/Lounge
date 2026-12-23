@@ -1,35 +1,43 @@
 import { describe, expect, it } from "vitest";
-import { FIRST_SPOT, itemAt, moveSpot, spotOf, stepVolume } from "./quick-menu";
+import { CENTER_ROWS, FIRST_SPOT, QUICK_ROWS, itemAt, moveSpot, spotOf, stepVolume, type QuickItem } from "./quick-menu";
 
-const walk = (from: Parameters<typeof spotOf>[0], ...moves: ("up" | "down" | "left" | "right")[]) =>
-  itemAt(moves.reduce(moveSpot, spotOf(from)));
+type Move = "up" | "down" | "left" | "right";
+
+const walkIn = (rows: QuickItem[][], from: QuickItem, moves: Move[]) =>
+  itemAt(rows, moves.reduce((spot, move) => moveSpot(rows, spot, move), spotOf(rows, from)));
+const walk = (from: QuickItem, ...moves: Move[]) => walkIn(QUICK_ROWS, from, moves);
+const walkCenter = (from: QuickItem, ...moves: Move[]) => walkIn(CENTER_ROWS, from, moves);
 
 describe("moveSpot", () => {
-  it("starts on Back to Lounge", () => {
-    expect(itemAt(FIRST_SPOT)).toBe("lounge");
+  it("starts on Back to Lounge in a game, and on Sound in Lounge", () => {
+    expect(itemAt(QUICK_ROWS, FIRST_SPOT)).toBe("lounge");
+    expect(itemAt(CENTER_ROWS, FIRST_SPOT)).toBe("sound");
   });
 
-  it("goes down through the modules", () => {
-    expect(walk("lounge", "down")).toBe("volume");
-    expect(walk("lounge", "down", "down")).toBe("output");
-    expect(walk("output", "down")).toBe("settings");
+  it("goes down through the blocks", () => {
+    expect(walk("lounge", "down")).toBe("sound");
+    expect(walk("quit", "down")).toBe("output");
+    expect(walk("output", "down")).toBe("volume");
+    expect(walk("volume", "down")).toBe("settings");
+    expect(walkCenter("output", "down", "down")).toBe("settings");
   });
 
   it("lands on the matching side of a wider or narrower row", () => {
-    expect(walk("shut-down", "up")).toBe("output");
-    expect(walk("quit", "down")).toBe("volume");
+    expect(walk("shut-down", "up")).toBe("volume");
+    expect(walk("volume", "up")).toBe("sound");
   });
 
   it("stops at the edges instead of wrapping around", () => {
     expect(walk("lounge", "up")).toBe("lounge");
     expect(walk("sleep", "down")).toBe("sleep");
     expect(walk("lounge", "left")).toBe("lounge");
-    expect(walk("shut-down", "right")).toBe("shut-down");
+    expect(walkCenter("shut-down", "right")).toBe("shut-down");
   });
 
   it("moves sideways inside a row", () => {
     expect(walk("lounge", "right")).toBe("quit");
     expect(walk("settings", "right", "right", "right")).toBe("shut-down");
+    expect(walkCenter("settings", "right")).toBe("quit-lounge");
   });
 });
 

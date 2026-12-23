@@ -2,7 +2,7 @@
  *  the left margin, the next ones peeking past the right edge. */
 export const TILE_WIDTH = 410;
 export const SHELF_GAP = 40;
-export const SHELF_GUTTER = 80;
+export const SHELF_GUTTER = 64;
 
 export type ShelfLayout = { fullCards: number; step: number };
 
