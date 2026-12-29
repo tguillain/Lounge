@@ -275,7 +275,7 @@ const previewPreferences: Preferences = {
   lightbar: true,
   quickMenuShortcut: null,
   pinnedFriends: [],
-  version: "0.2.7",
+  version: "0.3.0",
   canUpdate: true,
 };
 
